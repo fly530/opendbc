@@ -224,6 +224,7 @@ static safety_config volvo_c1_init(uint16_t param) {
 
   static RxCheck volvo_c1_rx_checks[] = {
     {.msg = {{MSG_FSM0_VOLVO_C1,      2, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
+    {.msg = {{MSG_FSM0_VOLVO_C1,      0, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
     {.msg = {{MSG_FSM1_VOLVO_C1,      2, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
     {.msg = {{MSG_PSCM0_VOLVO_C1,     0, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
     {.msg = {{MSG_PSCM1_VOLVO_C1,     0, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
@@ -259,6 +260,7 @@ static safety_config volvo_eucd_init(uint16_t param) {
   static RxCheck volvo_eucd_rx_checks[] = {
     {.msg = {{MSG_PSCM1_VOLVO_V60,     0, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
     {.msg = {{MSG_FSM0_VOLVO_V60,      2, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
+    {.msg = {{MSG_FSM0_VOLVO_V60,      0, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
     {.msg = {{MSG_ACC_PEDAL_VOLVO_V60, 0, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
     {.msg = {{MSG_SPEED_VOLVO_V60,     0, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
   };

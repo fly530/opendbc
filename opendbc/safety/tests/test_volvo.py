@@ -58,6 +58,23 @@ class TestVolvoC1Safety(common.SafetyTest, common.AngleSteeringSafetyTest):
   def test_fwd_hook(self):
     self._rx(self._pcm_status_msg(True))
     super().test_fwd_hook()
+    stock_fsm0 = self.packer.make_can_msg_safety("FSM0", 0, {"ACCStatusActive": 0})
+    self.assertTrue(self._rx(stock_fsm0))
+    self.assertEqual(-1, self.safety.safety_fwd_hook(0, 0x123))
+
+  def test_gas_disengage_threshold(self):
+    self.safety.set_controls_allowed(True)
+    self._rx(self._speed_msg(10))
+    self._rx(self._user_gas_msg(5.0))
+    self.assertTrue(self.safety.get_controls_allowed())
+    self._rx(self._user_gas_msg(5.1))
+    self.assertFalse(self.safety.get_controls_allowed())
+
+  def test_button_tx_block(self):
+    no_button = self.packer.make_can_msg_safety("CCButtons", 0, {})
+    button_pressed = self.packer.make_can_msg_safety("CCButtons", 0, {"ACCOnOffBtn": 1})
+    self.assertTrue(self._tx(no_button))
+    self.assertFalse(self._tx(button_pressed))
 
   def test_tx_hook_on_wrong_safety_mode(self):
     self.skipTest("Volvo shares several diagnostic and status CAN IDs with other safety modes")
@@ -111,6 +128,16 @@ class TestVolvoEucdSafety(common.SafetyTest, common.AngleSteeringSafetyTest):
   def test_fwd_hook(self):
     self._rx(self._pcm_status_msg(True))
     super().test_fwd_hook()
+    stock_fsm0 = self.packer.make_can_msg_safety("FSM0", 0, {"ACCStatus": 0})
+    self.assertTrue(self._rx(stock_fsm0))
+    self.assertEqual(-1, self.safety.safety_fwd_hook(0, 0x123))
+
+  def test_gas_disengage_threshold(self):
+    self.safety.set_controls_allowed(True)
+    self._rx(self._user_gas_msg(10.0))
+    self.assertTrue(self.safety.get_controls_allowed())
+    self._rx(self._user_gas_msg(10.1))
+    self.assertFalse(self.safety.get_controls_allowed())
 
   def test_tx_hook_on_wrong_safety_mode(self):
     self.skipTest("Volvo shares several diagnostic and status CAN IDs with other safety modes")

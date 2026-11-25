@@ -10,7 +10,7 @@ from opendbc.safety import LEN_TO_DLC
 libsafety_dir = os.path.dirname(os.path.abspath(__file__))
 
 
-def _build_libsafety() -> str:
+def _build_libsafety(release: bool = False, coverage: bool = True) -> str:
   """Compile libsafety.so to a temp file and return its path."""
   root = str(Path(libsafety_dir).parents[3])
   safety_c = os.path.join(libsafety_dir, "safety.c")
@@ -18,15 +18,18 @@ def _build_libsafety() -> str:
   cflags = [
     '-Wall', '-Wextra', '-Werror', '-nostdlib', '-fno-builtin',
     '-std=gnu11', '-Wfatal-errors', '-Wno-pointer-to-int-cast',
-    '-g', '-O0', '-fno-omit-frame-pointer', '-DALLOW_DEBUG',
-    '-fprofile-arcs', '-ftest-coverage',
   ]
-  ldflags = [
-    '-fsanitize=undefined', '-fno-sanitize-recover=undefined',
-    '-fprofile-arcs', '-ftest-coverage',
-  ]
+  if release:
+    cflags += ['-Os', '-DNDEBUG']
+    ldflags = []
+  else:
+    cflags += ['-g', '-O0', '-fno-omit-frame-pointer', '-DALLOW_DEBUG']
+    ldflags = ['-fsanitize=undefined', '-fno-sanitize-recover=undefined']
+    if coverage:
+      cflags += ['-fprofile-arcs', '-ftest-coverage']
+      ldflags += ['-fprofile-arcs', '-ftest-coverage']
 
-  fd, safety_os = tempfile.mkstemp(suffix='.os', dir=libsafety_dir)
+  fd, safety_os = tempfile.mkstemp(suffix='.os', dir=libsafety_dir if coverage and not release else None)
   os.close(fd)
   fd, libsafety_so = tempfile.mkstemp(suffix='.so')
   os.close(fd)

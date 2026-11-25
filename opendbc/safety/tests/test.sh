@@ -6,8 +6,8 @@ cd $DIR
 
 source ../../../setup.sh
 
-# reset coverage data
-rm -f ./libsafety/*.gcda
+# reset coverage data and stale compiler notes
+rm -f ./libsafety/*.gcda ./libsafety/*.gcno
 
 # run safety tests and generate coverage data
 python -m unittest discover -s .
