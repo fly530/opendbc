@@ -11,6 +11,7 @@ class CarController(CarControllerBase):
     super().__init__(dbc_names, CP, CP_SP)
     self.packer = CANPacker(dbc_names[Bus.pt])
     self.apply_angle_last = 0.
+    self.cancel_burst_start = -CarControllerParams.CANCEL_RETRY_FRAMES
 
   def update(self, CC, CC_SP, CS, now_nanos):
     actuators = CC.actuators
@@ -30,9 +31,13 @@ class CarController(CarControllerBase):
       if CS.pscm1_valid:
         can_sends.append(volvocan.create_pscm_to_camera(self.packer, CS.pscm1))
 
-    # TODO: ACCStopBtn cancel is unverified on V40 2018
-    if CC.cruiseControl.cancel:
-      can_sends.append(volvocan.create_acc_cancel(self.packer, CS.cc_buttons))
+    # Cancel in short bursts: our CCButtons shares its ID with the CEM's, and sending it continuously
+    # caused collisions (error frames) on bus 0. A single burst cancelled ACC within 0.3s on the road.
+    if CC.cruiseControl.cancel and CS.cc_buttons_valid:
+      if self.frame - self.cancel_burst_start >= CarControllerParams.CANCEL_RETRY_FRAMES:
+        self.cancel_burst_start = self.frame
+      if self.frame - self.cancel_burst_start < CarControllerParams.CANCEL_BURST_FRAMES:
+        can_sends.append(volvocan.create_acc_cancel(self.packer, CS.cc_buttons))
 
     new_actuators = actuators.as_builder()
     new_actuators.steeringAngleDeg = self.apply_angle_last

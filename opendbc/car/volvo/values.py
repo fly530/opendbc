@@ -24,6 +24,10 @@ class CarControllerParams:
   # FSM1.TrqLim (physical value); FSM direction hint used by the stock camera
   TRQ_LIM_MAX = 127
 
+  # ACC cancel (CCButtons.ACCStopBtn) at 100Hz: 0.5s bursts, retried every 3s while still requested
+  CANCEL_BURST_FRAMES = 50
+  CANCEL_RETRY_FRAMES = 300
+
   def __init__(self, CP):
     pass
 

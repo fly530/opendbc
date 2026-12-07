@@ -6,7 +6,7 @@ from opendbc.car import DT_CTRL, structs
 from opendbc.car.can_definitions import CanData
 from opendbc.car.car_helpers import interfaces
 from opendbc.car.common.conversions import Conversions as CV
-from opendbc.car.volvo.values import CAR, DBC
+from opendbc.car.volvo.values import CAR, DBC, CarControllerParams
 from opendbc.car.volvo.volvocan import fsm1_checksum
 from opendbc.safety.tests.libsafety import libsafety_py
 
@@ -32,12 +32,13 @@ class TestVolvoCarController(unittest.TestCase):
     self.assertEqual(self.safety.set_safety_hooks(structs.CarParams.SafetyModel.volvoC1, 0), 0)
     self.safety.init_tests()
 
-  def _step(self, frame, speed, angle, lat_active, target):
+  def _step(self, frame, speed, angle, lat_active, target, cancel=False):
     # car side on bus 0, camera on bus 2 (relay closed)
     rx = [
       self.packer.make_can_msg("VehicleSpeed0", 0, {"VehicleSpeed": speed * CV.MS_TO_KPH}),
       self.packer.make_can_msg("PSCM1", 0, {"SteeringAngleServo": angle, "LKAActive": 0xD}),
       self.packer.make_can_msg("PedalandBrake", 0, {}),
+      self.packer.make_can_msg("CCButtons", 0, {"byte0": 248, "byte1": 161, "byte2": 192, "byte3": 103}),
       self.packer.make_can_msg("FSM0", 2, {"ACCStatusOnOff": 1, "ACCStatusActive": 1}),
     ]
     for addr, dat, bus in rx:
@@ -48,6 +49,7 @@ class TestVolvoCarController(unittest.TestCase):
     CC.enabled = lat_active
     CC.latActive = lat_active
     CC.actuators.steeringAngleDeg = target
+    CC.cruiseControl.cancel = cancel
     self.safety.set_controls_allowed(lat_active)
     _, sends = self.CI.apply(CC.as_reader(), structs.CarControlSP(), int(frame * DT_CTRL * 1e9))
     return sends
@@ -82,6 +84,23 @@ class TestVolvoCarController(unittest.TestCase):
     dat = pscm[0][1]
     self.assertEqual(((dat[1] & 0x0F) << 8) | dat[2], 2000)  # LKATorque = 0
     self.assertEqual(dat[1] >> 4, 0xD & 0xFD)                # LKAActive bit 1 cleared
+
+  def test_cancel_sent_in_bursts(self):
+    # continuous CCButtons spam collides with the CEM's frames on bus 0, so cancel must be bursty
+    self._setup()
+    sent = []
+    for frame in range(1000):
+      for addr, dat, bus in self._step(frame, 15., 0., False, 0., cancel=True):
+        if addr == 0x10:
+          sent.append(frame)
+          self.assertEqual(bus, 0)
+          self.assertEqual(dat[7], 0x10)  # only ACCStopBtn
+          self.assertEqual(dat[:4], bytes([248, 161, 192, 103]))  # stock bytes copied
+          self.assertTrue(self.safety.safety_tx_hook(libsafety_py.make_CANPacket(addr, bus, dat)))
+    P = CarControllerParams
+    # the first frame has no stock CCButtons to copy yet, so the first burst starts one frame later
+    expected = [f for f in range(1, 1000) if (f - 1) % P.CANCEL_RETRY_FRAMES < P.CANCEL_BURST_FRAMES]
+    self.assertEqual(sent, expected)
 
 
 if __name__ == "__main__":

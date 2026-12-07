@@ -18,6 +18,7 @@ class CarState(CarStateBase):
     self.pscm1 = {}
     self.pscm1_valid = False
     self.cc_buttons = {}
+    self.cc_buttons_valid = False
 
   def update(self, can_parsers) -> tuple[structs.CarState, structs.CarStateSP]:
     cp = can_parsers[Bus.pt]
@@ -59,6 +60,7 @@ class CarState(CarStateBase):
     self.pscm1 = copy.copy(cp.vl["PSCM1"])
     self.pscm1_valid = cp.ts_nanos["PSCM1"]["SteeringAngleServo"] > 0
     self.cc_buttons = copy.copy(cp.vl["CCButtons"])
+    self.cc_buttons_valid = cp.ts_nanos["CCButtons"]["byte0"] > 0
 
     return ret, ret_sp
 
