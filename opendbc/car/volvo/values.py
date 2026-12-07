@@ -1,0 +1,57 @@
+from dataclasses import dataclass, field
+
+from opendbc.car import Bus, CarSpecs, DbcDict, PlatformConfig, Platforms
+from opendbc.car.lateral import AngleSteeringLimits
+from opendbc.car.docs_definitions import CarDocs, CarHarness, CarParts, SupportType
+
+
+class CarControllerParams:
+  # FSM1 (LKA angle request) is sent at 50Hz
+  STEER_STEP = 2
+
+  # Must match VOLVO_C1_STEERING_LIMITS in opendbc/safety/modes/volvo.h.
+  # Safety max_angle is 8189 CAN units * 0.04395 deg = 359.907 deg; the FSM1 signal saturates at +-360.
+  ANGLE_LIMITS: AngleSteeringLimits = AngleSteeringLimits(
+    359.9,  # deg
+    ([7., 17., 36.], [2.0, 0.25, 0.1]),  # deg per 50Hz frame, wind up
+    ([7., 17., 36.], [2.0, 0.25, 0.1]),  # deg per 50Hz frame, unwind
+  )
+
+  # FSM1.LKASteerDirection
+  STEER_NO = 0
+  STEER = 3
+
+  # FSM1.TrqLim (physical value); FSM direction hint used by the stock camera
+  TRQ_LIM_MAX = 127
+
+  def __init__(self, CP):
+    pass
+
+
+@dataclass
+class VolvoCarDocs(CarDocs):
+  package: str = "Pilot Assist"
+  car_parts: CarParts = field(default_factory=CarParts.common([CarHarness.custom]))
+  support_type: SupportType = SupportType.COMMUNITY
+  support_link: str | None = "#community"
+
+
+@dataclass(frozen=True)
+class VolvoCarSpecs(CarSpecs):
+  centerToFrontRatio: float = 0.44
+
+
+@dataclass
+class VolvoPlatformConfig(PlatformConfig):
+  dbc_dict: DbcDict = field(default_factory=lambda: {Bus.pt: 'volvo_v40_2017_pt'})
+
+
+class CAR(Platforms):
+  # Platform C1. Specs carried over from the legacy port (commaai/openpilot#1970).
+  VOLVO_V40 = VolvoPlatformConfig(
+    [VolvoCarDocs("Volvo V40 2017-18")],
+    VolvoCarSpecs(mass=1610, wheelbase=2.647, steerRatio=14.7),
+  )
+
+
+DBC = CAR.create_dbc_map()

@@ -53,7 +53,7 @@ BO_ 16 CCButtons: 8 CEM
  SG_ B7b0 : 56|1@0+ (1,0) [0|1] "" XXX
  SG_ B7b1 : 57|1@0+ (1,0) [0|1] "" XXX
  SG_ B7b6 : 62|1@0+ (1,0) [0|1] "" XXX
- SG_ ACCOnOffBtn : 58|1@0+ (1,0) [0|1] "" XXX
+ SG_ ACCOnOffBtn : 59|1@0+ (1,0) [0|1] "" XXX
  SG_ ACCSetBtn : 63|1@0+ (1,0) [0|1] "" XXX
  SG_ ACCStopBtn : 60|1@0+ (1,0) [0|1] "" XXX
  SG_ ACCResumeBtn : 61|1@0+ (1,0) [0|1] "" XXX
@@ -61,7 +61,7 @@ BO_ 16 CCButtons: 8 CEM
  SG_ TimeGapIncreaseBtn : 49|1@0+ (1,0) [0|1] "" XXX
  SG_ TimeGapDecreaseBtn : 50|1@0+ (1,0) [0|1] "" XXX
  SG_ byte5 : 47|8@0+ (1,0) [0|255] "" XXX
- SG_ B7b3 : 59|1@0+ (1,0) [0|1] "" XXX
+ SG_ B7b2 : 58|1@0+ (1,0) [0|1] "" XXX
 
 BO_ 48 FSM0: 8 FSM
  SG_ ACCStatusTracking : 56|1@0+ (1,0) [0|1] "" XXX
@@ -332,7 +332,7 @@ CM_ SG_ 224 rate_of_something "Seems to be some kind of torque rather than rate.
 CM_ SG_ 224 OneDuringDriving "Set to 1 when vehicle is rolling.";
 CM_ SG_ 293 byte7 "Bit0=0 when gearshift in park, else 1";
 CM_ SG_ 293 LKAActive "Bit0=0 when gear in park otherwise =1, Bit1=1 when LKA Active, 0 when not active. Bit2=? Bit3=?";
-CM_ SG_ 16 ACCOnOffBtn "Cruise control on/off button pressed";
+CM_ SG_ 16 ACCOnOffBtn "Cruise control on/off button pressed. Bit 59 confirmed on V40 2018 (toggles FSM0.ACCStatusOnOff and ECM1.ECM_ACC_ONOFF_INV)";
 CM_ SG_ 16 ACCSetBtn "Acc Set button (+) pressed";
 CM_ SG_ 16 ACCStopBtn "ACC Stop button pressed";
 CM_ SG_ 16 ACCResumeBtn "ACC Resume button pressed";

@@ -4477,5 +4477,16 @@
       "2023"
     ],
     "package": "Adaptive Cruise Control (ACC) & Lane Assist"
+  },
+  "Volvo V40 2017-18": {
+    "platform": "VOLVO_V40",
+    "make": "Volvo",
+    "brand": "volvo",
+    "model": "V40",
+    "year": [
+      "2017",
+      "2018"
+    ],
+    "package": "Pilot Assist"
   }
 }

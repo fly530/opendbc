@@ -1,0 +1,88 @@
+import math
+import unittest
+
+from opendbc.can import CANPacker
+from opendbc.car import DT_CTRL, structs
+from opendbc.car.can_definitions import CanData
+from opendbc.car.car_helpers import interfaces
+from opendbc.car.common.conversions import Conversions as CV
+from opendbc.car.volvo.values import CAR, DBC
+from opendbc.car.volvo.volvocan import fsm1_checksum
+from opendbc.safety.tests.libsafety import libsafety_py
+
+# Stock FSM1 frames from a V40 2018 drive
+STOCK_FSM1 = ['e3b40880a0005f94', 'e314088020005f00', 'e3b40885a0005a94', 'e314088520005a00',
+              'e3b40886a0005994', 'e3b40887a0005894', 'e314088720005800', 'e3b40888a0005794']
+
+
+class TestVolvoCarController(unittest.TestCase):
+  def test_fsm1_checksum(self):
+    for frame in STOCK_FSM1:
+      dat = bytes.fromhex(frame)
+      self.assertEqual(fsm1_checksum(dat), dat[6], frame)
+
+  def _setup(self):
+    self.packer = CANPacker(DBC[CAR.VOLVO_V40]['pt'])
+    CarInterface = interfaces[CAR.VOLVO_V40]
+    CP = CarInterface.get_non_essential_params(CAR.VOLVO_V40)
+    CP_SP = CarInterface.get_non_essential_params_sp(CP, CAR.VOLVO_V40)
+    self.CI = CarInterface(CP, CP_SP)
+
+    self.safety = libsafety_py.libsafety
+    self.assertEqual(self.safety.set_safety_hooks(structs.CarParams.SafetyModel.volvoC1, 0), 0)
+    self.safety.init_tests()
+
+  def _step(self, frame, speed, angle, lat_active, target):
+    # car side on bus 0, camera on bus 2 (relay closed)
+    rx = [
+      self.packer.make_can_msg("VehicleSpeed0", 0, {"VehicleSpeed": speed * CV.MS_TO_KPH}),
+      self.packer.make_can_msg("PSCM1", 0, {"SteeringAngleServo": angle, "LKAActive": 0xD}),
+      self.packer.make_can_msg("PedalandBrake", 0, {}),
+      self.packer.make_can_msg("FSM0", 2, {"ACCStatusOnOff": 1, "ACCStatusActive": 1}),
+    ]
+    for addr, dat, bus in rx:
+      self.safety.safety_rx_hook(libsafety_py.make_CANPacket(addr, bus, dat))
+    self.CI.update([(int(frame * DT_CTRL * 1e9), [CanData(addr, dat, bus) for addr, dat, bus in rx])])
+
+    CC = structs.CarControl()
+    CC.enabled = lat_active
+    CC.latActive = lat_active
+    CC.actuators.steeringAngleDeg = target
+    self.safety.set_controls_allowed(lat_active)
+    _, sends = self.CI.apply(CC.as_reader(), structs.CarControlSP(), int(frame * DT_CTRL * 1e9))
+    return sends
+
+  def test_steering_respects_safety(self):
+    # openpilot's angle limits must never exceed safety's, at any speed
+    for speed in (0., 3., 7., 10., 17., 25., 36., 45.):
+      with self.subTest(speed=speed):
+        self._setup()
+        for frame in range(600):
+          angle = 30. * math.sin(frame / 80.)
+          target = 200. if (frame // 50) % 2 else -200.
+          for addr, dat, bus in self._step(frame, speed, angle, True, target):
+            self.assertTrue(self.safety.safety_tx_hook(libsafety_py.make_CANPacket(addr, bus, dat)),
+                            f"blocked {hex(addr)} bus {bus} at frame {frame}")
+
+  def test_inactive_beyond_signal_range(self):
+    # stock steering angle reaches about +-480 deg, FSM1 can only carry +-360
+    self._setup()
+    for frame in range(200):
+      angle = 480. * math.sin(frame / 30.)
+      for addr, dat, bus in self._step(frame, 10., angle, False, 0.):
+        self.assertTrue(self.safety.safety_tx_hook(libsafety_py.make_CANPacket(addr, bus, dat)),
+                        f"blocked {hex(addr)} bus {bus} at frame {frame}")
+
+  def test_pscm1_forwarded_without_lka_feedback(self):
+    self._setup()
+    sends = [s for frame in range(4) for s in self._step(frame, 10., 12.3, False, 0.)]
+    pscm = [s for s in sends if s[0] == 0x125]
+    self.assertGreater(len(pscm), 0)
+    self.assertEqual(pscm[0][2], 2)
+    dat = pscm[0][1]
+    self.assertEqual(((dat[1] & 0x0F) << 8) | dat[2], 2000)  # LKATorque = 0
+    self.assertEqual(dat[1] >> 4, 0xD & 0xFD)                # LKAActive bit 1 cleared
+
+
+if __name__ == "__main__":
+  unittest.main()

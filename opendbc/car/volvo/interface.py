@@ -1,0 +1,26 @@
+from opendbc.car import get_safety_config, structs
+from opendbc.car.common.conversions import Conversions as CV
+from opendbc.car.interfaces import CarInterfaceBase
+from opendbc.car.volvo.carcontroller import CarController
+from opendbc.car.volvo.carstate import CarState
+
+
+class CarInterface(CarInterfaceBase):
+  CarState = CarState
+  CarController = CarController
+
+  @staticmethod
+  def _get_params(ret: structs.CarParams, candidate, fingerprint, car_fw, alpha_long, is_release, docs) -> structs.CarParams:
+    ret.brand = "volvo"
+    ret.safetyConfigs = [get_safety_config(structs.CarParams.SafetyModel.volvoC1)]
+
+    ret.steerControlType = structs.CarParams.SteerControlType.angle
+    ret.steerActuatorDelay = 0.24  # from the legacy port
+    ret.steerLimitTimer = 1.0
+    ret.minSteerSpeed = 1. * CV.KPH_TO_MS
+
+    ret.radarUnavailable = True
+    ret.pcmCruise = True
+    ret.autoResumeSng = False
+
+    return ret
