@@ -58,9 +58,6 @@ class TestVolvoC1Safety(common.SafetyTest, common.AngleSteeringSafetyTest):
   def test_fwd_hook(self):
     self._rx(self._pcm_status_msg(True))
     super().test_fwd_hook()
-    stock_fsm0 = self.packer.make_can_msg_safety("FSM0", 0, {"ACCStatusActive": 0})
-    self.assertTrue(self._rx(stock_fsm0))
-    self.assertEqual(-1, self.safety.safety_fwd_hook(0, 0x123))
 
   def test_gas_disengage_threshold(self):
     self.safety.set_controls_allowed(True)
@@ -128,9 +125,6 @@ class TestVolvoEucdSafety(common.SafetyTest, common.AngleSteeringSafetyTest):
   def test_fwd_hook(self):
     self._rx(self._pcm_status_msg(True))
     super().test_fwd_hook()
-    stock_fsm0 = self.packer.make_can_msg_safety("FSM0", 0, {"ACCStatus": 0})
-    self.assertTrue(self._rx(stock_fsm0))
-    self.assertEqual(-1, self.safety.safety_fwd_hook(0, 0x123))
 
   def test_gas_disengage_threshold(self):
     self.safety.set_controls_allowed(True)

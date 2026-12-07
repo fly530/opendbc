@@ -5,36 +5,36 @@
 #define VOLVO_GET_BYTE(msg, b) ((msg)->data[(b)])
 
 // Diagnostic messages
-#define MSG_DIAG_CEM 0x726U
-#define MSG_DIAG_PSCM 0x730U
-#define MSG_DIAG_FSM 0x764U
-#define MSG_DIAG_CVM 0x793U
-#define MSG_DIAG_BROADCAST 0x7dfU
+#define MSG_DIAG_CEM 0x726
+#define MSG_DIAG_PSCM 0x730
+#define MSG_DIAG_FSM 0x764
+#define MSG_DIAG_CVM 0x793
+#define MSG_DIAG_BROADCAST 0x7df
 
 // Platform C1 message IDs
-#define MSG_BTNS_VOLVO_C1 0x10U       // Steering wheel buttons
-#define MSG_FSM0_VOLVO_C1 0x30U       // ACC status message
-#define MSG_FSM1_VOLVO_C1 0xd0U       // LKA steering message
-#define MSG_FSM2_VOLVO_C1 0x160U
-#define MSG_FSM3_VOLVO_C1 0x270U
-#define MSG_FSM4_VOLVO_C1 0x280U
-#define MSG_FSM5_VOLVO_C1 0x355U
-#define MSG_PSCM0_VOLVO_C1 0xe0U
-#define MSG_PSCM1_VOLVO_C1 0x125U     // Steering angle
-#define MSG_ACC_PEDAL_VOLVO_C1 0x55U  // Gas pedal
-#define MSG_SPEED_VOLVO_C1 0x130U     // Speed signal
+#define MSG_BTNS_VOLVO_C1 0x10       // Steering wheel buttons
+#define MSG_FSM0_VOLVO_C1 0x30       // ACC status message
+#define MSG_FSM1_VOLVO_C1 0xd0       // LKA steering message
+#define MSG_FSM2_VOLVO_C1 0x160
+#define MSG_FSM3_VOLVO_C1 0x270
+#define MSG_FSM4_VOLVO_C1 0x280
+#define MSG_FSM5_VOLVO_C1 0x355
+#define MSG_PSCM0_VOLVO_C1 0xe0
+#define MSG_PSCM1_VOLVO_C1 0x125     // Steering angle
+#define MSG_ACC_PEDAL_VOLVO_C1 0x55  // Gas pedal
+#define MSG_SPEED_VOLVO_C1 0x130     // Speed signal
 
 // Platform EUCD message IDs
-#define MSG_FSM0_VOLVO_V60 0x51U      // ACC status message
-#define MSG_FSM1_VOLVO_V60 0x260U
-#define MSG_FSM2_VOLVO_V60 0x262U     // LKA steering message
-#define MSG_FSM3_VOLVO_V60 0x270U
-#define MSG_FSM4_VOLVO_V60 0x31aU
-#define MSG_FSM5_VOLVO_V60 0x3fdU
-#define MSG_PSCM1_VOLVO_V60 0x246U    // Steering angle
-#define MSG_ACC_PEDAL_VOLVO_V60 0x20U // Gas pedal
-#define MSG_BTNS_VOLVO_V60 0x127U     // Steering wheel buttons
-#define MSG_SPEED_VOLVO_V60 0x148U    // Vehicle speed
+#define MSG_FSM0_VOLVO_V60 0x51      // ACC status message
+#define MSG_FSM1_VOLVO_V60 0x260
+#define MSG_FSM2_VOLVO_V60 0x262     // LKA steering message
+#define MSG_FSM3_VOLVO_V60 0x270
+#define MSG_FSM4_VOLVO_V60 0x31a
+#define MSG_FSM5_VOLVO_V60 0x3fd
+#define MSG_PSCM1_VOLVO_V60 0x246    // Steering angle
+#define MSG_ACC_PEDAL_VOLVO_V60 0x20 // Gas pedal
+#define MSG_BTNS_VOLVO_V60 0x127     // Steering wheel buttons
+#define MSG_SPEED_VOLVO_V60 0x148    // Vehicle speed
 
 static bool volvo_forward_camera = false;
 static int volvo_acc_ped_val_prev = 0;
@@ -50,12 +50,8 @@ static void volvo_rx_hook(const CANPacket_t *to_push) {
     pcm_cruise_check(cruise_engaged);
   }
 
-  if ((addr == MSG_FSM0_VOLVO_C1) && (bus == 0)) {
-    volvo_forward_camera = false;
-  }
-
   if ((addr == MSG_PSCM1_VOLVO_C1) && (bus == 0)) {
-    int angle_meas_new = ((VOLVO_GET_BYTE(to_push, 5) << 8) | VOLVO_GET_BYTE(to_push, 6)) - 32768;
+    int angle_meas_new = ((VOLVO_GET_BYTE(to_push, 5) << 8) | VOLVO_GET_BYTE(to_push, 6)) - 32768U;
     update_sample(&angle_meas, angle_meas_new);
   }
 
@@ -81,13 +77,9 @@ static void volvo_rx_hook(const CANPacket_t *to_push) {
     pcm_cruise_check(cruise_engaged);
   }
 
-  if ((addr == MSG_FSM0_VOLVO_V60) && (bus == 0)) {
-    volvo_forward_camera = false;
-  }
-
   if ((addr == MSG_PSCM1_VOLVO_V60) && (bus == 0)) {
     // EUCD steering angle signal starts at bytes 2-3; DBC zero maps to raw 32770
-    int angle_meas_new = ((VOLVO_GET_BYTE(to_push, 2) << 8) | VOLVO_GET_BYTE(to_push, 3)) - 32770;
+    int angle_meas_new = ((VOLVO_GET_BYTE(to_push, 2) << 8) | VOLVO_GET_BYTE(to_push, 3)) - 32770U;
     update_sample(&angle_meas, angle_meas_new);
   }
 
@@ -124,7 +116,7 @@ static bool volvo_c1_tx_hook(const CANPacket_t *to_send) {
   int addr = to_send->addr;
 
   if (addr == MSG_FSM1_VOLVO_C1) {
-    int desired_angle = (((VOLVO_GET_BYTE(to_send, 4) & 0x3fU) << 8) | VOLVO_GET_BYTE(to_send, 5)) - 8192;
+    int desired_angle = (((VOLVO_GET_BYTE(to_send, 4) & 0x3fU) << 8) | VOLVO_GET_BYTE(to_send, 5)) - 8192U;
     bool lka_active = (VOLVO_GET_BYTE(to_send, 7) & 0x03U) > 0U;
 
     if (steer_angle_cmd_checks(desired_angle, lka_active, VOLVO_C1_STEERING_LIMITS)) {
@@ -160,7 +152,7 @@ static bool volvo_eucd_tx_hook(const CANPacket_t *to_send) {
   int addr = to_send->addr;
 
   if (addr == MSG_FSM2_VOLVO_V60) {
-    int desired_angle_raw = (((VOLVO_GET_BYTE(to_send, 3) & 0x3fU) << 8) | VOLVO_GET_BYTE(to_send, 4)) - 8192;
+    int desired_angle_raw = (((VOLVO_GET_BYTE(to_send, 3) & 0x3fU) << 8) | VOLVO_GET_BYTE(to_send, 4)) - 8192U;
     int desired_angle = (int)(desired_angle_raw * (0.04f / 0.0447f));
     bool lka_active = (VOLVO_GET_BYTE(to_send, 5) & 0x03U) > 0U;
 
@@ -178,7 +170,8 @@ static bool volvo_c1_fwd_hook(int bus_num, int addr) {
   if (volvo_forward_camera) {
     if (bus_num == 0) {
       block_msg = (addr == MSG_PSCM1_VOLVO_C1);
-    } else if (bus_num == 2) {
+    }
+    if (bus_num == 2) {
       block_msg = (addr == MSG_FSM1_VOLVO_C1);
     }
   }
@@ -192,7 +185,8 @@ static bool volvo_eucd_fwd_hook(int bus_num, int addr) {
   if (volvo_forward_camera) {
     if (bus_num == 0) {
       block_msg = (addr == MSG_PSCM1_VOLVO_V60);
-    } else if (bus_num == 2) {
+    }
+    if (bus_num == 2) {
       block_msg = (addr == MSG_FSM2_VOLVO_V60);
     }
   }
@@ -223,13 +217,12 @@ static safety_config volvo_c1_init(uint16_t param) {
   };
 
   static RxCheck volvo_c1_rx_checks[] = {
-    {.msg = {{MSG_FSM0_VOLVO_C1,      2, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
-    {.msg = {{MSG_FSM0_VOLVO_C1,      0, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
-    {.msg = {{MSG_FSM1_VOLVO_C1,      2, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
-    {.msg = {{MSG_PSCM0_VOLVO_C1,     0, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
-    {.msg = {{MSG_PSCM1_VOLVO_C1,     0, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
-    {.msg = {{MSG_ACC_PEDAL_VOLVO_C1, 0, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
-    {.msg = {{MSG_SPEED_VOLVO_C1,     0, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
+    {.msg = {{MSG_FSM0_VOLVO_C1,      2, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{MSG_FSM1_VOLVO_C1,      2, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{MSG_PSCM0_VOLVO_C1,     0, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{MSG_PSCM1_VOLVO_C1,     0, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{MSG_ACC_PEDAL_VOLVO_C1, 0, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{MSG_SPEED_VOLVO_C1,     0, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
   };
 
   return BUILD_SAFETY_CFG(volvo_c1_rx_checks, VOLVO_C1_TX_MSGS);
@@ -258,11 +251,10 @@ static safety_config volvo_eucd_init(uint16_t param) {
   };
 
   static RxCheck volvo_eucd_rx_checks[] = {
-    {.msg = {{MSG_PSCM1_VOLVO_V60,     0, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
-    {.msg = {{MSG_FSM0_VOLVO_V60,      2, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
-    {.msg = {{MSG_FSM0_VOLVO_V60,      0, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
-    {.msg = {{MSG_ACC_PEDAL_VOLVO_V60, 0, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
-    {.msg = {{MSG_SPEED_VOLVO_V60,     0, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}}},
+    {.msg = {{MSG_PSCM1_VOLVO_V60,     0, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{MSG_FSM0_VOLVO_V60,      2, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{MSG_ACC_PEDAL_VOLVO_V60, 0, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{MSG_SPEED_VOLVO_V60,     0, 8,  50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
   };
 
   return BUILD_SAFETY_CFG(volvo_eucd_rx_checks, VOLVO_EUCD_TX_MSGS);
