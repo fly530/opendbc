@@ -7,7 +7,7 @@ import opendbc.safety.tests.common as common
 from opendbc.safety.tests.common import CANPackerSafety
 
 
-class TestVolvoC1Safety(common.SafetyTest, common.AngleSteeringSafetyTest):
+class TestVolvoC1Safety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
   TX_MSGS = [
     [0x30, 0], [0xd0, 0], [0x160, 0], [0x270, 0], [0x280, 0],
     [0x10, 0], [0xe0, 2], [0x125, 2],
@@ -16,7 +16,7 @@ class TestVolvoC1Safety(common.SafetyTest, common.AngleSteeringSafetyTest):
   FWD_BUS_LOOKUP = {0: 2, 2: 0}
   FWD_BLACKLISTED_ADDRS = {0: [0x125], 2: [0xd0]}
   RELAY_MALFUNCTION_ADDRS = {0: (0xd0,), 2: ()}
-  STANDSTILL_THRESHOLD = 0.1
+  STANDSTILL_THRESHOLD = 0.1 / 3.6  # m/s; safety treats > 0.1 km/h as moving
   GAS_PRESSED_THRESHOLD = 50
   STEER_ANGLE_TEST_MAX = 300
 
@@ -41,11 +41,20 @@ class TestVolvoC1Safety(common.SafetyTest, common.AngleSteeringSafetyTest):
     return self.packer.make_can_msg_safety("PSCM1", 0, values)
 
   def _user_brake_msg(self, brake: bool):
-    return self.packer.make_can_msg_safety("FSM0", 2, {})
+    return self.packer.make_can_msg_safety("PedalandBrake", 0, {"BrakePedalActive2": brake})
 
   def _speed_msg(self, speed: float):
     values = {"VehicleSpeed": speed * 3.6}
     return self.packer.make_can_msg_safety("VehicleSpeed0", 0, values)
+
+  def _speed_msg_2(self, speed: float):
+    return None  # single speed source
+
+  def _acc_state_msg(self, enabled: bool):
+    return self.packer.make_can_msg_safety("FSM0", 2, {"ACCStatusOnOff": enabled})
+
+  def _lkas_button_msg(self, enabled: bool):
+    raise NotImplementedError  # no LKAS button on the CAN bus
 
   def _user_gas_msg(self, gas: float):
     values = {"AccPedal": gas}

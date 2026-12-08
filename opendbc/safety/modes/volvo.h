@@ -47,6 +47,8 @@ static void volvo_rx_hook(const CANPacket_t *to_push) {
     volvo_forward_camera = true;
     bool cruise_engaged = (VOLVO_GET_BYTE(to_push, 7) & 0x04U) != 0U;
     pcm_cruise_check(cruise_engaged);
+    // ACCStatusOnOff: ACC main switch, lets MADS engage lateral without ACC
+    acc_main_on = (VOLVO_GET_BYTE(to_push, 7) & 0x02U) != 0U;
   }
 
   if ((addr == MSG_PSCM1_VOLVO_C1) && (bus == 0)) {
@@ -65,6 +67,9 @@ static void volvo_rx_hook(const CANPacket_t *to_push) {
     // and just pauses longitudinal); ending them here caused controlsMismatch on every gas press while engaged
     int acc_ped_val = ((VOLVO_GET_BYTE(to_push, 1) & 0x03U) << 8) | VOLVO_GET_BYTE(to_push, 2);
     gas_pressed = acc_ped_val > 50;
+    // BrakePedalActive2: set only by the driver's pedal, not by ACC braking (checked on a V40 2018). Without
+    // it here, only the stock ACC dropping out ended controls on brake, which doesn't cover lateral-only MADS.
+    brake_pressed = (VOLVO_GET_BYTE(to_push, 3) & 0x01U) != 0U;
   }
 
   // Platform EUCD RX checks
