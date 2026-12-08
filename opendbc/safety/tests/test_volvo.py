@@ -59,13 +59,15 @@ class TestVolvoC1Safety(common.SafetyTest, common.AngleSteeringSafetyTest):
     self._rx(self._pcm_status_msg(True))
     super().test_fwd_hook()
 
-  def test_gas_disengage_threshold(self):
+  def test_gas_does_not_disengage(self):
+    # gas only pauses longitudinal in openpilot; ending controls here caused controlsMismatch on the road
     self.safety.set_controls_allowed(True)
     self._rx(self._speed_msg(10))
     self._rx(self._user_gas_msg(5.0))
-    self.assertTrue(self.safety.get_controls_allowed())
+    self.assertFalse(self.safety.get_gas_pressed_prev())
     self._rx(self._user_gas_msg(5.1))
-    self.assertFalse(self.safety.get_controls_allowed())
+    self.assertTrue(self.safety.get_gas_pressed_prev())
+    self.assertTrue(self.safety.get_controls_allowed())
 
   def test_button_tx_block(self):
     no_button = self.packer.make_can_msg_safety("CCButtons", 0, {})
@@ -126,12 +128,13 @@ class TestVolvoEucdSafety(common.SafetyTest, common.AngleSteeringSafetyTest):
     self._rx(self._pcm_status_msg(True))
     super().test_fwd_hook()
 
-  def test_gas_disengage_threshold(self):
+  def test_gas_does_not_disengage(self):
     self.safety.set_controls_allowed(True)
     self._rx(self._user_gas_msg(10.0))
-    self.assertTrue(self.safety.get_controls_allowed())
+    self.assertFalse(self.safety.get_gas_pressed_prev())
     self._rx(self._user_gas_msg(10.1))
-    self.assertFalse(self.safety.get_controls_allowed())
+    self.assertTrue(self.safety.get_gas_pressed_prev())
+    self.assertTrue(self.safety.get_controls_allowed())
 
   def test_tx_hook_on_wrong_safety_mode(self):
     self.skipTest("Volvo shares several diagnostic and status CAN IDs with other safety modes")

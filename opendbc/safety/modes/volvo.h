@@ -37,7 +37,6 @@
 #define MSG_SPEED_VOLVO_V60 0x148    // Vehicle speed
 
 static bool volvo_forward_camera = false;
-static int volvo_acc_ped_val_prev = 0;
 
 static void volvo_rx_hook(const CANPacket_t *to_push) {
   int bus = to_push->bus;
@@ -62,11 +61,10 @@ static void volvo_rx_hook(const CANPacket_t *to_push) {
   }
 
   if ((addr == MSG_ACC_PEDAL_VOLVO_C1) && (bus == 0)) {
+    // only report the pedal: like every other car, pressing gas must not end controls (openpilot keeps lateral
+    // and just pauses longitudinal); ending them here caused controlsMismatch on every gas press while engaged
     int acc_ped_val = ((VOLVO_GET_BYTE(to_push, 1) & 0x03U) << 8) | VOLVO_GET_BYTE(to_push, 2);
-    if ((acc_ped_val > 50) && (volvo_acc_ped_val_prev <= 50) && vehicle_moving) {
-      controls_allowed = false;
-    }
-    volvo_acc_ped_val_prev = acc_ped_val;
+    gas_pressed = acc_ped_val > 50;
   }
 
   // Platform EUCD RX checks
@@ -85,10 +83,7 @@ static void volvo_rx_hook(const CANPacket_t *to_push) {
 
   if ((addr == MSG_ACC_PEDAL_VOLVO_V60) && (bus == 0)) {
     int acc_ped_val = ((VOLVO_GET_BYTE(to_push, 2) & 0x03U) << 8) | VOLVO_GET_BYTE(to_push, 3);
-    if ((acc_ped_val > 100) && (volvo_acc_ped_val_prev <= 100)) {
-      controls_allowed = false;
-    }
-    volvo_acc_ped_val_prev = acc_ped_val;
+    gas_pressed = acc_ped_val > 100;
   }
 
   if ((addr == MSG_SPEED_VOLVO_V60) && (bus == 0)) {
@@ -197,7 +192,6 @@ static bool volvo_eucd_fwd_hook(int bus_num, int addr) {
 static safety_config volvo_c1_init(uint16_t param) {
   (void)param;
   volvo_forward_camera = false;
-  volvo_acc_ped_val_prev = 0;
 
   static const CanMsg VOLVO_C1_TX_MSGS[] = {
     {MSG_FSM0_VOLVO_C1, 0, 8, .check_relay = false},
@@ -231,7 +225,6 @@ static safety_config volvo_c1_init(uint16_t param) {
 static safety_config volvo_eucd_init(uint16_t param) {
   (void)param;
   volvo_forward_camera = false;
-  volvo_acc_ped_val_prev = 0;
 
   static const CanMsg VOLVO_EUCD_TX_MSGS[] = {
     {MSG_FSM0_VOLVO_V60, 0, 8, .check_relay = false},
