@@ -15,6 +15,13 @@ EPS_LKA_ACTIVE = 15
 # last at most 3 PSCM1 frames (60 ms) on the road; the dropouts seen lasted 15+ s. 0.5 s at 100 Hz.
 EPS_DROPOUT_FRAMES = 50
 
+# No driver torque signal is known, so detect the driver by how far the wheel is from our last angle request.
+# Normal tracking stays within ~1.5 deg (p90); in tight curves the EPS saturates and lags by up to ~6 deg at
+# 55-60 deg requests, hence the relative term. Driver nudges and lane changes reached 3.3-48 deg.
+DRIVER_OVERRIDE_MIN_DEG = 3.0
+DRIVER_OVERRIDE_REL = 0.15
+DRIVER_OVERRIDE_FRAMES = 30  # 0.3 s at 100 Hz
+
 
 class CarState(CarStateBase):
   def __init__(self, CP, CP_SP):
@@ -27,6 +34,11 @@ class CarState(CarStateBase):
     self.cc_buttons = {}
     self.cc_buttons_valid = False
     self.eps_zero_torque_frames = 0
+    self.driver_override_frames = 0
+
+    # Written by the CarController after each FSM1 request, read on the next update
+    self.steer_req_angle = 0.
+    self.steer_req_active = False
 
   def update(self, can_parsers) -> tuple[structs.CarState, structs.CarStateSP]:
     cp = can_parsers[Bus.pt]
@@ -44,10 +56,17 @@ class CarState(CarStateBase):
     ret.gasPressed = cp.vl["PedalandBrake"]["AccPedal"] > GAS_PRESSED_THRESHOLD
     ret.brakePressed = bool(cp.vl["PedalandBrake"]["BrakePedalActive2"])
 
-    # Steering. There is no known driver torque signal; the EPS handles driver override itself.
+    # Steering
     ret.steeringAngleDeg = cp.vl["PSCM1"]["SteeringAngleServo"]
     ret.steeringTorqueEps = cp.vl["PSCM1"]["LKATorque"]
-    ret.steeringPressed = False
+
+    # Driver override: the wheel stays away from our request. steeringTorque carries the direction
+    # (positive = driver steering left), which is all openpilot uses it for here (lane change nudge).
+    steer_dev = ret.steeringAngleDeg - self.steer_req_angle
+    deviating = abs(steer_dev) > max(DRIVER_OVERRIDE_MIN_DEG, DRIVER_OVERRIDE_REL * abs(self.steer_req_angle))
+    self.driver_override_frames = self.driver_override_frames + 1 if self.steer_req_active and deviating else 0
+    ret.steeringPressed = self.driver_override_frames >= DRIVER_OVERRIDE_FRAMES
+    ret.steeringTorque = steer_dev if ret.steeringPressed else 0.
 
     # Report a dropout as a temporary fault: controlsd stops lateral, the EPS returns to idle and
     # the fault clears, so the request is re-armed. The driver gets a "take control" alert.

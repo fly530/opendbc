@@ -26,6 +26,8 @@ class CarController(CarControllerBase):
       # TrqLim tells the EPS which way to push, as the stock camera does
       trq_lim = CarControllerParams.TRQ_LIM_MAX if self.apply_angle_last > CS.out.steeringAngleDeg else -CarControllerParams.TRQ_LIM_MAX
       can_sends.append(volvocan.create_steering_control(self.packer, self.apply_angle_last, trq_lim, CC.latActive))
+      CS.steer_req_angle = self.apply_angle_last
+      CS.steer_req_active = CC.latActive
 
       # Must be sent continuously: panda never forwards the real PSCM1 to the camera
       if CS.pscm1_valid:

@@ -86,6 +86,45 @@ class TestVolvoCarController(unittest.TestCase):
     self.assertEqual(((dat[1] & 0x0F) << 8) | dat[2], 2000)  # LKATorque = 0
     self.assertEqual(dat[1] >> 4, 0xD & 0xFD)                # LKAActive bit 1 cleared
 
+  def test_driver_override_detection(self):
+    # No driver torque signal: the driver is detected by the wheel staying away from our request
+    self._setup()
+    frame = 0
+
+    def run(n, angle, target, lat_active=True, speed=3.):
+      nonlocal frame
+      out = []
+      for _ in range(n):
+        self._step(frame, speed, angle, lat_active, target)
+        out.append(self.CI.CS.out)
+        frame += 1
+      return out
+
+    run(200, 0., 0.)                           # settle with wheel on target
+    out = run(100, 0., 0.)
+    self.assertFalse(any(cs.steeringPressed for cs in out))
+
+    out = run(20, 6., 0.)                      # short bump (0.2 s): not an override
+    self.assertFalse(any(cs.steeringPressed for cs in out))
+    run(10, 0., 0.)
+
+    out = run(60, 6., 0.)                      # driver holds the wheel 6 deg left of the request
+    pressed = [cs.steeringPressed for cs in out]
+    self.assertFalse(any(pressed[:CarState.DRIVER_OVERRIDE_FRAMES - 1]))
+    self.assertTrue(all(pressed[CarState.DRIVER_OVERRIDE_FRAMES + 2:]))
+    self.assertGreater(out[-1].steeringTorque, 0)  # left
+    out = run(60, -6., 0.)
+    self.assertLess(out[-1].steeringTorque, 0)     # right
+    out = run(5, 0., 0.)
+    self.assertFalse(out[-1].steeringPressed)
+
+    out = run(60, 6., 0., lat_active=False)    # not steering: never an override
+    self.assertFalse(any(cs.steeringPressed for cs in out))
+
+    run(100, 55., 60.)                         # tight curve, EPS saturated 5 deg short: not an override
+    out = run(100, 55., 60.)
+    self.assertFalse(any(cs.steeringPressed for cs in out))
+
   def test_cancel_sent_in_bursts(self):
     # continuous CCButtons spam collides with the CEM's frames on bus 0, so cancel must be bursty
     self._setup()
