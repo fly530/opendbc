@@ -8,6 +8,13 @@ from opendbc.car.volvo.values import DBC
 
 GAS_PRESSED_THRESHOLD = 5.0  # %, matches safety raw threshold of 50 (0.1 %/bit)
 
+# PSCM1.LKAActive while the EPS is following FSM1 requests (13 when idle)
+EPS_LKA_ACTIVE = 15
+# After a long driver override the EPS can silently stop applying torque: LKAActive stays at 15 but
+# LKATorque reads exactly 0 until the request is dropped and re-armed. While steering, exact zeros
+# last at most 3 PSCM1 frames (60 ms) on the road; the dropouts seen lasted 15+ s. 0.5 s at 100 Hz.
+EPS_DROPOUT_FRAMES = 50
+
 
 class CarState(CarStateBase):
   def __init__(self, CP, CP_SP):
@@ -19,6 +26,7 @@ class CarState(CarStateBase):
     self.pscm1_valid = False
     self.cc_buttons = {}
     self.cc_buttons_valid = False
+    self.eps_zero_torque_frames = 0
 
   def update(self, can_parsers) -> tuple[structs.CarState, structs.CarStateSP]:
     cp = can_parsers[Bus.pt]
@@ -40,6 +48,15 @@ class CarState(CarStateBase):
     ret.steeringAngleDeg = cp.vl["PSCM1"]["SteeringAngleServo"]
     ret.steeringTorqueEps = cp.vl["PSCM1"]["LKATorque"]
     ret.steeringPressed = False
+
+    # Report a dropout as a temporary fault: controlsd stops lateral, the EPS returns to idle and
+    # the fault clears, so the request is re-armed. The driver gets a "take control" alert.
+    eps_lka_active = cp.vl["PSCM1"]["LKAActive"] == EPS_LKA_ACTIVE
+    if eps_lka_active and ret.steeringTorqueEps == 0:
+      self.eps_zero_torque_frames += 1
+    else:
+      self.eps_zero_torque_frames = 0
+    ret.steerFaultTemporary = self.eps_zero_torque_frames > EPS_DROPOUT_FRAMES
 
     # Gear
     can_gear = int(cp.vl["TCM0"]["GearShifter"])

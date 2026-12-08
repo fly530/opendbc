@@ -6,6 +6,7 @@ from opendbc.car import DT_CTRL, structs
 from opendbc.car.can_definitions import CanData
 from opendbc.car.car_helpers import interfaces
 from opendbc.car.common.conversions import Conversions as CV
+from opendbc.car.volvo import carstate as CarState
 from opendbc.car.volvo.values import CAR, DBC, CarControllerParams
 from opendbc.car.volvo.volvocan import fsm1_checksum
 from opendbc.safety.tests.libsafety import libsafety_py
@@ -101,6 +102,31 @@ class TestVolvoCarController(unittest.TestCase):
     # the first frame has no stock CCButtons to copy yet, so the first burst starts one frame later
     expected = [f for f in range(1, 1000) if (f - 1) % P.CANCEL_RETRY_FRAMES < P.CANCEL_BURST_FRAMES]
     self.assertEqual(sent, expected)
+
+
+class TestVolvoCarState(unittest.TestCase):
+  def test_eps_dropout_fault(self):
+    # On the road the EPS sometimes stops applying torque after a long driver override while still
+    # reporting LKAActive=15; it must surface as a temporary fault that clears once the EPS idles.
+    packer = CANPacker(DBC[CAR.VOLVO_V40]['pt'])
+    CarInterface = interfaces[CAR.VOLVO_V40]
+    CP = CarInterface.get_non_essential_params(CAR.VOLVO_V40)
+    CI = CarInterface(CP, CarInterface.get_non_essential_params_sp(CP, CAR.VOLVO_V40))
+    frame = 0
+
+    def step(lka_active, torque):
+      nonlocal frame
+      msg = packer.make_can_msg("PSCM1", 0, {"LKAActive": lka_active, "LKATorque": torque})
+      frame += 1
+      return CI.update([(int(frame * DT_CTRL * 1e9), [CanData(*msg)])])[0].steerFaultTemporary
+
+    faults = [step(15, 0) for _ in range(5)] + [step(15, 80)]  # brief zeros while steering are normal
+    self.assertFalse(any(faults))
+    faults = [step(15, 0) for _ in range(100)]
+    self.assertFalse(any(faults[:CarState.EPS_DROPOUT_FRAMES]))
+    self.assertTrue(all(faults[CarState.EPS_DROPOUT_FRAMES + 1:]))
+    self.assertFalse(step(13, 0))  # lateral released, EPS idle: fault clears so the request re-arms
+    self.assertFalse(step(15, 80))
 
 
 if __name__ == "__main__":
