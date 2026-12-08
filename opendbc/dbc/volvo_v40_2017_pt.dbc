@@ -176,6 +176,10 @@ BO_ 432 BrakeMessages: 8 BCM
  SG_ BrakePress1 : 33|10@0+ (1,0) [0|1023] "" XXX
  SG_ BrakeStatus : 18|3@0+ (1,0) [0|7] "" XXX
 
+BO_ 437 DSTC: 8 XXX
+ SG_ DSTCOff : 20|1@0+ (1,0) [0|1] "" XXX
+ SG_ DSTCOn : 60|1@0+ (1,0) [0|1] "" XXX
+
 BO_ 464 DIM0: 8 DIM
 
 BO_ 480 BCM0: 8 BCM
@@ -205,6 +209,7 @@ BO_ 657 ECM6: 8 ECM
 BO_ 681 MiscCarInfo: 8 CEM
  SG_ TurnSignal : 1|2@0+ (1,0) [0|3] "" XXX
  SG_ HighBeamOn : 52|1@0+ (1,0) [0|1] "" XX
+ SG_ ParkingBrakeOn : 38|1@0+ (1,0) [0|1] "" XXX
 
 BO_ 693 ECM7: 8 ECM
 
@@ -226,6 +231,7 @@ BO_ 853 FSM5: 8 FSM
 BO_ 864 CEM1: 8 CEM
 
 BO_ 912 DIM1: 8 DIM
+ SG_ DriverDoorClosed : 48|1@0+ (1,0) [0|1] "" XXX
 
 BO_ 968 SRS1: 8 SRS
  SG_ PassengerSeatBelt : 22|1@0+ (1,0) [0|1] "" XXX
@@ -314,6 +320,10 @@ CM_ SG_ 101 NEW_SIGNAL_1 "Rate of something?";
 CM_ SG_ 192 TransmissionGear "0 = 1st gear, 1= 2nd gear...";
 CM_ SG_ 681 TurnSignal "0 = Nothing, 1= Left, 3=Right";
 CM_ SG_ 681 HighBeamOn "1=HighBeam On, 0=HighBeam Off";
+CM_ SG_ 681 ParkingBrakeOn "Electric parking brake applied. Confirmed on V40 2018: released when driving off, applied when parking";
+CM_ SG_ 912 DriverDoorClosed "0 while the driver door is open. Confirmed on V40 2018 (other doors untested)";
+CM_ SG_ 437 DSTCOff "Stability control (DSTC) switched off in the car menu. Confirmed on V40 2018";
+CM_ SG_ 437 DSTCOn "Inverse of DSTCOff";
 CM_ SG_ 48 ACCStatusTracking "ACC Tracking vehicle, distance control.";
 CM_ SG_ 48 ACCStatusOnOff "Turns one after pressing on/off button on steering wheel";
 CM_ SG_ 48 ACCStatusActive "ACC Active";
@@ -334,10 +344,10 @@ CM_ SG_ 293 byte7 "Bit0=0 when gearshift in park, else 1";
 CM_ SG_ 293 LKAActive "Bit0=0 when gear in park otherwise =1, Bit1=1 when LKA Active, 0 when not active. Bit2=? Bit3=?";
 CM_ SG_ 16 ACCOnOffBtn "Cruise control on/off button pressed. Bit 59 confirmed on V40 2018 (toggles FSM0.ACCStatusOnOff and ECM1.ECM_ACC_ONOFF_INV)";
 CM_ SG_ 16 ACCSetBtn "Acc Set button (+) pressed";
-CM_ SG_ 16 ACCStopBtn "ACC Stop button pressed";
-CM_ SG_ 16 ACCResumeBtn "ACC Resume button pressed";
+CM_ SG_ 16 ACCStopBtn "ACC Stop (cancel) button. The V40 2018 has no physical cancel button, but sending this bit cancels ACC on the road";
+CM_ SG_ 16 ACCResumeBtn "ACC Resume button pressed: leaves standby and resumes the stored set speed. Bit 61 confirmed on V40 2018";
 CM_ SG_ 16 ACCMinusBtn "ACC Minus (-) button pressed";
-CM_ SG_ 16 TimeGapIncreaseBtn "Increase the time gap on ACC";
+CM_ SG_ 16 TimeGapIncreaseBtn "Increase the time gap on ACC. Bits 49/50 seen on V40 2018 while ACC is on, not sent while ACC is off (direction unconfirmed)";
 CM_ SG_ 16 TimeGapDecreaseBtn "Decrease the time gap on ACC";
 CM_ SG_ 245 counter0 "Speed based counter";
 CM_ SG_ 245 WhlSpdLF "Wheel speed left front";

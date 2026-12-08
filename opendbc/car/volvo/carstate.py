@@ -1,12 +1,23 @@
 import copy
 
 from opendbc.can import CANDefine, CANParser
-from opendbc.car import Bus, structs
+from opendbc.car import Bus, create_button_events, structs
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.interfaces import CarStateBase
 from opendbc.car.volvo.values import DBC
 
 GAS_PRESSED_THRESHOLD = 5.0  # %, matches safety raw threshold of 50 (0.1 %/bit)
+
+ButtonType = structs.CarState.ButtonEvent.Type
+# Steering wheel cruise buttons in CCButtons, all confirmed on the V40 2018
+BUTTONS = {
+  "ACCOnOffBtn": ButtonType.mainCruise,
+  "ACCSetBtn": ButtonType.accelCruise,
+  "ACCMinusBtn": ButtonType.decelCruise,
+  "ACCResumeBtn": ButtonType.resumeCruise,
+  "TimeGapIncreaseBtn": ButtonType.gapAdjustCruise,
+  "TimeGapDecreaseBtn": ButtonType.gapAdjustCruise,
+}
 
 # PSCM1.LKAActive while the EPS is following FSM1 requests (13 when idle)
 EPS_LKA_ACTIVE = 15
@@ -85,7 +96,9 @@ class CarState(CarStateBase):
     ret.leftBlinker = cp.vl["MiscCarInfo"]["TurnSignal"] == 1
     ret.rightBlinker = cp.vl["MiscCarInfo"]["TurnSignal"] == 3
     ret.seatbeltUnlatched = cp.vl["SRS1"]["DriverSeatBelt"] == 0
-    ret.doorOpen = False  # no door signal known
+    ret.doorOpen = not cp.vl["DIM1"]["DriverDoorClosed"]
+    ret.parkingBrake = bool(cp.vl["MiscCarInfo"]["ParkingBrakeOn"])
+    ret.espDisabled = bool(cp.vl["DSTC"]["DSTCOff"])
 
     # Stock ACC state comes from the camera (FSM), on bus 2 once the relay is closed
     ret.cruiseState.available = bool(cp_cam.vl["FSM0"]["ACCStatusOnOff"])
@@ -95,6 +108,8 @@ class CarState(CarStateBase):
     # Stock messages the controller forwards or modifies
     self.pscm1 = copy.copy(cp.vl["PSCM1"])
     self.pscm1_valid = cp.ts_nanos["PSCM1"]["SteeringAngleServo"] > 0
+    ret.buttonEvents = [ev for sig, btn in BUTTONS.items()
+                        for ev in create_button_events(int(cp.vl["CCButtons"][sig]), int(self.cc_buttons.get(sig, 0)), {1: btn})]
     self.cc_buttons = copy.copy(cp.vl["CCButtons"])
     self.cc_buttons_valid = cp.ts_nanos["CCButtons"]["byte0"] > 0
 

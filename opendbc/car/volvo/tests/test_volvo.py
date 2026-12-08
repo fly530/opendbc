@@ -144,6 +144,40 @@ class TestVolvoCarController(unittest.TestCase):
 
 
 class TestVolvoCarState(unittest.TestCase):
+  def test_body_signals_and_buttons(self):
+    # Door, parking brake, stability control and cruise buttons, as captured on a V40 2018
+    packer = CANPacker(DBC[CAR.VOLVO_V40]['pt'])
+    CarInterface = interfaces[CAR.VOLVO_V40]
+    CP = CarInterface.get_non_essential_params(CAR.VOLVO_V40)
+    CI = CarInterface(CP, CarInterface.get_non_essential_params_sp(CP, CAR.VOLVO_V40))
+    frame = 0
+
+    def step(door_closed=1, parking_brake=0, dstc_off=0, buttons=None):
+      nonlocal frame
+      msgs = [packer.make_can_msg("DIM1", 0, {"DriverDoorClosed": door_closed}),
+              packer.make_can_msg("MiscCarInfo", 0, {"ParkingBrakeOn": parking_brake}),
+              packer.make_can_msg("DSTC", 0, {"DSTCOff": dstc_off, "DSTCOn": 1 - dstc_off}),
+              packer.make_can_msg("CCButtons", 0, buttons or {})]
+      frame += 1
+      return CI.update([(int(frame * DT_CTRL * 1e9), [CanData(*m) for m in msgs])])[0]
+
+    for _ in range(3):
+      cs = step()
+    self.assertFalse(cs.doorOpen or cs.parkingBrake or cs.espDisabled)
+    self.assertTrue(step(door_closed=0).doorOpen)
+    self.assertTrue(step(parking_brake=1).parkingBrake)
+    self.assertTrue(step(dstc_off=1).espDisabled)
+
+    ButtonType = structs.CarState.ButtonEvent.Type
+    for sig, btn in (("ACCSetBtn", ButtonType.accelCruise), ("ACCMinusBtn", ButtonType.decelCruise),
+                     ("ACCResumeBtn", ButtonType.resumeCruise), ("ACCOnOffBtn", ButtonType.mainCruise),
+                     ("TimeGapIncreaseBtn", ButtonType.gapAdjustCruise)):
+      evs = step(buttons={sig: 1}).buttonEvents
+      self.assertEqual([(e.type, e.pressed) for e in evs], [(btn, True)], sig)
+      self.assertEqual(len(step(buttons={sig: 1}).buttonEvents), 0)  # held: no new event
+      evs = step().buttonEvents
+      self.assertEqual([(e.type, e.pressed) for e in evs], [(btn, False)], sig)
+
   def test_eps_dropout_fault(self):
     # On the road the EPS sometimes stops applying torque after a long driver override while still
     # reporting LKAActive=15; it must surface as a temporary fault that clears once the EPS idles.
