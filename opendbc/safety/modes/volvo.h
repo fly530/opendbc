@@ -125,8 +125,16 @@ static bool volvo_c1_tx_hook(const CANPacket_t *to_send) {
   }
 
   if (addr == MSG_BTNS_VOLVO_C1) {
-    bool violation = ((VOLVO_GET_BYTE(to_send, 7) & 0xefU) > 0U) || (VOLVO_GET_BYTE(to_send, 6) > 0U);
-    if (violation) {
+    // One button at a time: cancel (ACCStopBtn) always. The set speed buttons + (ACCSetBtn) and
+    // - (ACCMinusBtn) only while the stock ACC is engaged with openpilot: with ACC off, either one
+    // would engage it at the current speed.
+    uint8_t byte6 = VOLVO_GET_BYTE(to_send, 6);
+    uint8_t byte7 = VOLVO_GET_BYTE(to_send, 7);
+    bool no_button = (byte6 == 0U) && (byte7 == 0U);
+    bool cancel = (byte6 == 0U) && (byte7 == 0x10U);
+    bool set_speed_button = ((byte6 == 0x01U) && (byte7 == 0U)) || ((byte6 == 0U) && (byte7 == 0x80U));
+    bool allowed = no_button || cancel || (set_speed_button && controls_allowed && cruise_engaged_prev);
+    if (!allowed) {
       tx = false;
     }
   }

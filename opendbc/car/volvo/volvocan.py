@@ -36,8 +36,13 @@ def create_pscm_to_camera(packer, pscm1: dict):
   return packer.make_can_msg("PSCM1", 2, values)
 
 
-def create_acc_cancel(packer, cc_buttons: dict):
-  # Copy the stock frame (bytes 0-5), press only ACCStopBtn. Safety blocks every other button bit.
+def create_button(packer, cc_buttons: dict, button: str):
+  # Copy the stock frame (bytes 0-5) and press one button. Safety allows ACCStopBtn, and ACCSetBtn (+) or
+  # ACCMinusBtn (-) only while the stock ACC is engaged.
   values = {s: cc_buttons[s] for s in ("byte0", "byte1", "byte2", "byte3", "byte4", "byte5")}
-  values["ACCStopBtn"] = 1
+  values[button] = 1
   return packer.make_can_msg("CCButtons", 0, values)
+
+
+def create_acc_cancel(packer, cc_buttons: dict):
+  return create_button(packer, cc_buttons, "ACCStopBtn")

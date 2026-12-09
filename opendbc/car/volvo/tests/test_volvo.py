@@ -9,6 +9,8 @@ from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.volvo import carstate as CarState
 from opendbc.car.volvo.values import CAR, DBC, CarControllerParams
 from opendbc.car.volvo.volvocan import fsm1_checksum
+
+SendButtonState = structs.IntelligentCruiseButtonManagement.SendButtonState
 from opendbc.safety.tests.libsafety import libsafety_py
 
 # Stock FSM1 frames from a V40 2018 drive
@@ -33,7 +35,7 @@ class TestVolvoCarController(unittest.TestCase):
     self.assertEqual(self.safety.set_safety_hooks(structs.CarParams.SafetyModel.volvoC1, 0), 0)
     self.safety.init_tests()
 
-  def _step(self, frame, speed, angle, lat_active, target, cancel=False):
+  def _step(self, frame, speed, angle, lat_active, target, cancel=False, set_speed_kph=0., icbm=None):
     # car side on bus 0, camera on bus 2 (relay closed)
     rx = [
       self.packer.make_can_msg("VehicleSpeed0", 0, {"VehicleSpeed": speed * CV.MS_TO_KPH}),
@@ -41,6 +43,7 @@ class TestVolvoCarController(unittest.TestCase):
       self.packer.make_can_msg("PedalandBrake", 0, {}),
       self.packer.make_can_msg("CCButtons", 0, {"byte0": 248, "byte1": 161, "byte2": 192, "byte3": 103}),
       self.packer.make_can_msg("FSM0", 2, {"ACCStatusOnOff": 1, "ACCStatusActive": 1}),
+      self.packer.make_can_msg("ACC", 0, {"SpeedTargetACC": set_speed_kph}),
     ]
     for addr, dat, bus in rx:
       self.safety.safety_rx_hook(libsafety_py.make_CANPacket(addr, bus, dat))
@@ -52,7 +55,10 @@ class TestVolvoCarController(unittest.TestCase):
     CC.actuators.steeringAngleDeg = target
     CC.cruiseControl.cancel = cancel
     self.safety.set_controls_allowed(lat_active)
-    _, sends = self.CI.apply(CC.as_reader(), structs.CarControlSP(), int(frame * DT_CTRL * 1e9))
+    CC_SP = structs.CarControlSP()
+    if icbm is not None:
+      CC_SP.intelligentCruiseButtonManagement.sendButton, CC_SP.intelligentCruiseButtonManagement.vTarget = icbm
+    _, sends = self.CI.apply(CC.as_reader(), CC_SP, int(frame * DT_CTRL * 1e9))
     return sends
 
   def test_steering_respects_safety(self):
@@ -141,6 +147,57 @@ class TestVolvoCarController(unittest.TestCase):
     # the first frame has no stock CCButtons to copy yet, so the first burst starts one frame later
     expected = [f for f in range(1, 1000) if (f - 1) % P.CANCEL_RETRY_FRAMES < P.CANCEL_BURST_FRAMES]
     self.assertEqual(sent, expected)
+
+  def test_icbm_step_rule(self):
+    # the stock ACC steps the set speed in 5 km/h: approach the target from below, never hunt around it
+    from opendbc.sunnypilot.car.volvo.icbm import choose_button
+    inc, dec, none = SendButtonState.increase, SendButtonState.decrease, SendButtonState.none
+    for send, set_speed, target, expected in (
+        (inc, 75, 83, "ACCSetBtn"), (inc, 80, 83, None), (inc, 77, 80, "ACCSetBtn"), (inc, 80, 85, "ACCSetBtn"),
+        (dec, 90, 83, "ACCMinusBtn"), (dec, 85, 83, "ACCMinusBtn"), (dec, 80, 83, None), (dec, 83, 83, None),
+        (none, 75, 100, None), (none, 100, 60, None)):
+      self.assertEqual(choose_button(send, set_speed, target), expected, (send, set_speed, target))
+
+  def test_icbm_presses(self):
+    # +/- go out as short bursts (shared ID with the CEM) with a pause for the ACC to apply each press,
+    # only one button, accepted by safety, and never while a cancel is requested
+    from opendbc.sunnypilot.car.volvo import icbm
+    self._setup()
+    self.CI.CC.CP_SP.pcmCruiseSpeed = False
+    press = round(icbm.PRESS_TIME / DT_CTRL)
+    period = round((icbm.PRESS_TIME + icbm.SETTLE_TIME) / DT_CTRL)
+    for send, target, set_speed, byte6, byte7 in ((SendButtonState.decrease, 60, 91., 0x01, 0x00),
+                                                  (SendButtonState.increase, 100, 81.5, 0x00, 0x80)):
+      self.CI.CC.next_press_frame = 0
+      sent = []
+      for frame in range(1, 300):
+        for addr, dat, bus in self._step(frame, 25., 0., True, 0., set_speed_kph=set_speed, icbm=(send, target)):
+          if addr == 0x10:
+            sent.append(frame)
+            self.assertEqual((dat[6], dat[7]), (byte6, byte7))
+            self.assertEqual(dat[:4], bytes([248, 161, 192, 103]))  # stock bytes copied
+            self.assertTrue(self.safety.safety_tx_hook(libsafety_py.make_CANPacket(addr, bus, dat)))
+      # starts as soon as the stock CCButtons and the set speed are known (second frame of the first run)
+      start = sent[0]
+      self.assertLessEqual(start, 2)
+      self.assertEqual(sent, [f for f in range(start, 300) if (f - start) % period < press], send)
+
+    # set speed already at the target step, or a cancel requested: nothing
+    for kwargs in ({"set_speed_kph": 81.5, "icbm": (SendButtonState.increase, 83)},
+                   {"set_speed_kph": 91., "icbm": (SendButtonState.decrease, 60), "cancel": True}):
+      self.CI.CC.next_press_frame = 0
+      for frame in range(300, 400):
+        sends = self._step(frame, 25., 0., True, 0., **kwargs)
+        self.assertFalse(any(addr == 0x10 and dat[7] != 0x10 for addr, dat, bus in sends), kwargs)
+
+  def test_cluster_set_speed(self):
+    # SpeedTargetACC reads about 1 km/h above the set speed on the cluster
+    self._setup()
+    for frame, (can_kph, cluster_kph) in enumerate(((81.5, 80), (86., 85), (96., 95), (106., 105), (107., 106), (0., 0))):
+      for f in (2 * frame + 1, 2 * frame + 2):  # a new value is decoded on the next frame
+        self._step(f, 25., 0., False, 0., set_speed_kph=can_kph)
+      cs = self.CI.CS.out
+      self.assertEqual(round(cs.cruiseState.speedCluster * CV.MS_TO_KPH), cluster_kph, can_kph)
 
 
 class TestVolvoCarState(unittest.TestCase):

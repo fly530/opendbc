@@ -78,11 +78,37 @@ class TestVolvoC1Safety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
     self.assertTrue(self.safety.get_gas_pressed_prev())
     self.assertTrue(self.safety.get_controls_allowed())
 
+  def _button_msg(self, **buttons):
+    return self.packer.make_can_msg_safety("CCButtons", 0, buttons)
+
   def test_button_tx_block(self):
-    no_button = self.packer.make_can_msg_safety("CCButtons", 0, {})
-    button_pressed = self.packer.make_can_msg_safety("CCButtons", 0, {"ACCOnOffBtn": 1})
-    self.assertTrue(self._tx(no_button))
-    self.assertFalse(self._tx(button_pressed))
+    self.assertTrue(self._tx(self._button_msg()))
+    for btn in ("ACCOnOffBtn", "ACCResumeBtn", "TimeGapIncreaseBtn", "TimeGapDecreaseBtn", "B7b0", "B7b1", "B7b6"):
+      for controls_allowed in (False, True):
+        self.safety.set_controls_allowed(controls_allowed)
+        self._rx(self._pcm_status_msg(controls_allowed))
+        self.assertFalse(self._tx(self._button_msg(**{btn: 1})), btn)
+    self.assertFalse(self._tx(self._button_msg(byte6=0x10)))  # washer and the rest of byte 6
+
+  def test_cancel_button_always_allowed(self):
+    for controls_allowed in (False, True):
+      self.safety.set_controls_allowed(controls_allowed)
+      self.assertTrue(self._tx(self._button_msg(ACCStopBtn=1)))
+
+  def test_set_speed_buttons(self):
+    # + and - change the stock ACC set speed (ICBM). With ACC off they would engage it, so they need
+    # both openpilot engaged and the stock ACC engaged, and only one button per frame.
+    for btn in ("ACCSetBtn", "ACCMinusBtn"):
+      for controls_allowed in (False, True):
+        for acc_engaged in (False, True):
+          self._rx(self._pcm_status_msg(acc_engaged))  # an ACC rising edge allows controls, so set it after
+          self.safety.set_controls_allowed(controls_allowed)
+          self.assertEqual(self._tx(self._button_msg(**{btn: 1})), controls_allowed and acc_engaged, (btn, controls_allowed, acc_engaged))
+    self.safety.set_controls_allowed(True)
+    self._rx(self._pcm_status_msg(True))
+    self.assertFalse(self._tx(self._button_msg(ACCSetBtn=1, ACCMinusBtn=1)))
+    self.assertFalse(self._tx(self._button_msg(ACCSetBtn=1, ACCStopBtn=1)))
+    self.assertFalse(self._tx(self._button_msg(ACCMinusBtn=1, TimeGapIncreaseBtn=1)))
 
   def test_tx_hook_on_wrong_safety_mode(self):
     self.skipTest("Volvo shares several diagnostic and status CAN IDs with other safety modes")

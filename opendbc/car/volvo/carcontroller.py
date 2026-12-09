@@ -4,11 +4,13 @@ from opendbc.car.lateral import apply_std_steer_angle_limits
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.volvo import volvocan
 from opendbc.car.volvo.values import CarControllerParams
+from opendbc.sunnypilot.car.volvo.icbm import IntelligentCruiseButtonManagementInterface
 
 
-class CarController(CarControllerBase):
+class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterface):
   def __init__(self, dbc_names, CP, CP_SP):
     super().__init__(dbc_names, CP, CP_SP)
+    IntelligentCruiseButtonManagementInterface.__init__(self, CP, CP_SP)
     self.packer = CANPacker(dbc_names[Bus.pt])
     self.apply_angle_last = 0.
     self.cancel_burst_start = -CarControllerParams.CANCEL_RETRY_FRAMES
@@ -40,6 +42,11 @@ class CarController(CarControllerBase):
         self.cancel_burst_start = self.frame
       if self.frame - self.cancel_burst_start < CarControllerParams.CANCEL_BURST_FRAMES:
         can_sends.append(volvocan.create_acc_cancel(self.packer, CS.cc_buttons))
+
+    # Stock ACC set speed from sunnypilot (ICBM); never together with a cancel
+    if not self.CP_SP.pcmCruiseSpeed:
+      can_sends.extend(IntelligentCruiseButtonManagementInterface.update(self, CC_SP, CS, self.packer, self.frame,
+                                                                         CC.cruiseControl.cancel))
 
     new_actuators = actuators.as_builder()
     new_actuators.steeringAngleDeg = self.apply_angle_last

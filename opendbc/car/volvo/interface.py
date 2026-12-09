@@ -24,3 +24,11 @@ class CarInterface(CarInterfaceBase):
     ret.autoResumeSng = False
 
     return ret
+
+  @staticmethod
+  def _get_params_sp(stock_cp: structs.CarParams, ret: structs.CarParamsSP, candidate, fingerprint: dict[int, dict[int, int]],
+                     car_fw: list[structs.CarParams.CarFw], alpha_long: bool, is_release_sp: bool, docs: bool) -> structs.CarParamsSP:
+    # The stock ACC set speed can be moved with the steering wheel + and - buttons
+    ret.intelligentCruiseButtonManagementAvailable = True
+
+    return ret

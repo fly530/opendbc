@@ -1,4 +1,5 @@
 import copy
+import math
 
 from opendbc.can import CANDefine, CANParser
 from opendbc.car import Bus, create_button_events, structs
@@ -6,6 +7,8 @@ from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.interfaces import CarStateBase
 from opendbc.car.volvo.values import DBC
 
+# km/h that ACC.SpeedTargetACC reads above the set speed shown on the cluster
+SET_SPEED_CLUSTER_OFFSET = 1.0
 GAS_PRESSED_THRESHOLD = 5.0  # %, matches safety raw threshold of 50 (0.1 %/bit)
 
 ButtonType = structs.CarState.ButtonEvent.Type
@@ -106,6 +109,10 @@ class CarState(CarStateBase):
     # Red collision warning light and chime from the camera
     ret.stockFcw = cp_cam.vl["FSM0"]["FCWSomething"] != 0
     ret.cruiseState.speed = cp.vl["ACC"]["SpeedTargetACC"] * CV.KPH_TO_MS
+    # SpeedTargetACC reads about 1 km/h above the set speed shown on the cluster (81.5 at 80, 96 at 95,
+    # 106 at 105), which is what the + and - buttons step through.
+    if cp.vl["ACC"]["SpeedTargetACC"] > SET_SPEED_CLUSTER_OFFSET:
+      ret.cruiseState.speedCluster = math.floor(cp.vl["ACC"]["SpeedTargetACC"] - SET_SPEED_CLUSTER_OFFSET) * CV.KPH_TO_MS
 
     # Traffic sign recognition from the camera: the last speed limit sign seen, held until the next one (0 = none)
     ret_sp.speedLimit = cp_cam.vl["FSM5"]["SpeedSign"] * CV.KPH_TO_MS
