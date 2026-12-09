@@ -103,6 +103,8 @@ class CarState(CarStateBase):
     # Stock ACC state comes from the camera (FSM), on bus 2 once the relay is closed
     ret.cruiseState.available = bool(cp_cam.vl["FSM0"]["ACCStatusOnOff"])
     ret.cruiseState.enabled = bool(cp_cam.vl["FSM0"]["ACCStatusActive"])
+    # Red collision warning light and chime from the camera
+    ret.stockFcw = cp_cam.vl["FSM0"]["FCWSomething"] != 0
     ret.cruiseState.speed = cp.vl["ACC"]["SpeedTargetACC"] * CV.KPH_TO_MS
 
     # Traffic sign recognition from the camera: the last speed limit sign seen, held until the next one (0 = none)
