@@ -336,6 +336,7 @@ CM_ SG_ 352 LkaDimLine "Not true, but follows lka steer direction.";
 CM_ SG_ 352 NEW_SIGNAL_1 "Turned one. Got LKA service needed can this be the one?";
 CM_ SG_ 640 SpeedTarget "SpeedTarget ACC (noisy bf starting acc Jumps from 0->252->0)";
 CM_ SG_ 853 TargetSpeedOdo "Probably target speed odo";
+CM_ SG_ 853 SpeedSign "Last speed limit sign recognised by the camera, held until the next sign; 0 = none. Matched 30/50/60 km/h urban roads on a V40 2018";
 CM_ SG_ 853 LaneMarkingsOdo "Bit 3=Left lane, Bit 2=Right lane, Bit 1=LKA on?, Bit 0=?";
 CM_ SG_ 709 SpeedTargetACC "SpeedTargetACC";
 CM_ SG_ 224 rate_of_something "Seems to be some kind of torque rather than rate.";

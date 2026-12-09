@@ -178,6 +178,17 @@ class TestVolvoCarState(unittest.TestCase):
       evs = step().buttonEvents
       self.assertEqual([(e.type, e.pressed) for e in evs], [(btn, False)], sig)
 
+  def test_speed_limit_sign(self):
+    # The camera's recognised speed limit sign (FSM5 on bus 2) feeds sunnypilot's car speed limit source
+    packer = CANPacker(DBC[CAR.VOLVO_V40]['pt'])
+    CarInterface = interfaces[CAR.VOLVO_V40]
+    CP = CarInterface.get_non_essential_params(CAR.VOLVO_V40)
+    CI = CarInterface(CP, CarInterface.get_non_essential_params_sp(CP, CAR.VOLVO_V40))
+    for frame, kph in enumerate((0, 50, 30, 60, 0), start=1):
+      msg = packer.make_can_msg("FSM5", 2, {"SpeedSign": kph})
+      cs_sp = CI.update([(int(frame * DT_CTRL * 1e9), [CanData(*msg)])])[1]
+      self.assertAlmostEqual(cs_sp.speedLimit, kph * CV.KPH_TO_MS, places=3)
+
   def test_eps_dropout_fault(self):
     # On the road the EPS sometimes stops applying torque after a long driver override while still
     # reporting LKAActive=15; it must surface as a temporary fault that clears once the EPS idles.

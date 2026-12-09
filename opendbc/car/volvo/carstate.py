@@ -105,6 +105,9 @@ class CarState(CarStateBase):
     ret.cruiseState.enabled = bool(cp_cam.vl["FSM0"]["ACCStatusActive"])
     ret.cruiseState.speed = cp.vl["ACC"]["SpeedTargetACC"] * CV.KPH_TO_MS
 
+    # Traffic sign recognition from the camera: the last speed limit sign seen, held until the next one (0 = none)
+    ret_sp.speedLimit = cp_cam.vl["FSM5"]["SpeedSign"] * CV.KPH_TO_MS
+
     # Stock messages the controller forwards or modifies
     self.pscm1 = copy.copy(cp.vl["PSCM1"])
     self.pscm1_valid = cp.ts_nanos["PSCM1"]["SteeringAngleServo"] > 0
