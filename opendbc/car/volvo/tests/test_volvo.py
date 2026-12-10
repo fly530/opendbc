@@ -35,12 +35,12 @@ class TestVolvoCarController(unittest.TestCase):
     self.assertEqual(self.safety.set_safety_hooks(structs.CarParams.SafetyModel.volvoC1, 0), 0)
     self.safety.init_tests()
 
-  def _step(self, frame, speed, angle, lat_active, target, cancel=False, set_speed_kph=0., icbm=None):
+  def _step(self, frame, speed, angle, lat_active, target, cancel=False, set_speed_kph=0., icbm=None, brake=False):
     # car side on bus 0, camera on bus 2 (relay closed)
     rx = [
       self.packer.make_can_msg("VehicleSpeed0", 0, {"VehicleSpeed": speed * CV.MS_TO_KPH}),
       self.packer.make_can_msg("PSCM1", 0, {"SteeringAngleServo": angle, "LKAActive": 0xD}),
-      self.packer.make_can_msg("PedalandBrake", 0, {}),
+      self.packer.make_can_msg("PedalandBrake", 0, {"BrakePedalActive2": int(brake)}),
       self.packer.make_can_msg("CCButtons", 0, {"byte0": 248, "byte1": 161, "byte2": 192, "byte3": 103, "byte6": 0x10}),
       self.packer.make_can_msg("FSM0", 2, {"ACCStatusOnOff": 1, "ACCStatusActive": 1}),
       self.packer.make_can_msg("ACC", 0, {"SpeedTargetACC": set_speed_kph}),
@@ -170,6 +170,10 @@ class TestVolvoCarController(unittest.TestCase):
     # the first frame has no stock CCButtons to copy yet, so the first burst starts one frame later
     expected = [f for f in range(1, 1000) if (f - 1) % P.CANCEL_RETRY_FRAMES < P.CANCEL_BURST_FRAMES]
     self.assertEqual(sent, expected)
+
+    # braking already cancels the stock ACC: no cancel frames meanwhile
+    sends = [s for frame in range(1000, 1400) for s in self._step(frame, 15., 0., False, 0., cancel=True, brake=True)]
+    self.assertFalse(any(addr == 0x10 for addr, _, _ in sends))
 
   def test_icbm_step_rule(self):
     # the stock ACC steps the set speed in 5 km/h: approach the target from below, never hunt around it
@@ -322,7 +326,11 @@ class TestVolvoRadar(unittest.TestCase):
       3: {"CAN_TX_TRACK_STATUS": 6, "CAN_TX_TRACK_RANGE": 40.},                                 # invalid coasted
     }
     rd = None
-    for sweep in range(3):
+    for sweep in range(2):
+      msgs = [packer.make_can_msg(f"Target{i + 1}", 1, tracks.get(i + 1, {})) for i in range(RADAR_MSG_COUNT)]
+      out = RI.update([(int((sweep + 1) * 0.05 * 1e9), [CanData(a, d, b) for a, d, b in msgs])])
+      self.assertEqual(len(out.points), 0)  # not reported before 3 sweeps in a row
+    for sweep in range(2, 4):
       msgs = [packer.make_can_msg(f"Target{i + 1}", 1, tracks.get(i + 1, {})) for i in range(RADAR_MSG_COUNT)]
       out = RI.update([(int((sweep + 1) * 0.05 * 1e9), [CanData(a, d, b) for a, d, b in msgs])])
       rd = out if out is not None else rd

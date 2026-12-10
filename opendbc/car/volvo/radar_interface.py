@@ -14,7 +14,10 @@ TRACK_NAMES = [f"Target{i}" for i in range(1, RADAR_MSG_COUNT + 1)]
 # 6 = invalid coasted, 7 = new coasted
 VALID_STATUSES = (1, 2, 3, 4, 5, 7)
 MEASURED_STATUSES = (1, 2, 3)
-NEW_STATUSES = (1, 2, 7)
+NEW_STATUSES = (1,)  # a new object took the slot; 2 and 7 are the same object later on
+# Most tracks last a single sweep (61% on route15, also in our lane), so report a track only after
+# it was valid for this many sweeps in a row (0.15 s), as the V60 port does
+MIN_VALID_SWEEPS = 3
 
 
 def get_radar_can_parser(CP):
@@ -29,6 +32,7 @@ class RadarInterface(RadarInterfaceBase):
     self.updated_messages = set()
     self.trigger_msg = RADAR_START_ADDR + RADAR_MSG_COUNT - 1
     self.track_id = 0
+    self.valid_sweeps = [0] * RADAR_MSG_COUNT
 
     self.radar_off_can = CP.radarUnavailable
     self.rcp = get_radar_can_parser(CP)
@@ -59,7 +63,9 @@ class RadarInterface(RadarInterfaceBase):
       # bridges and overhead signs are flagged by the radar; never report them as leads
       valid = status in VALID_STATUSES and msg['CAN_TX_TRACK_RANGE'] > 0.5 and not msg['CAN_TX_TRACK_BRIDGE_OBJECT']
 
-      if valid:
+      self.valid_sweeps[i] = self.valid_sweeps[i] + 1 if valid else 0
+
+      if self.valid_sweeps[i] >= MIN_VALID_SWEEPS:
         if addr not in self.pts or status in NEW_STATUSES:
           self.pts[addr] = structs.RadarData.RadarPoint()
           self.pts[addr].trackId = self.track_id

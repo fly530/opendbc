@@ -58,7 +58,8 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
 
     # Cancel in short bursts: our CCButtons shares its ID with the CEM's, and sending it continuously
     # caused collisions (error frames) on bus 0. A single burst cancelled ACC within 0.3s on the road.
-    if CC.cruiseControl.cancel and CS.cc_buttons_valid:
+    # Not while braking: the brake pedal already cancels the stock ACC.
+    if CC.cruiseControl.cancel and CS.cc_buttons_valid and not CS.out.brakePressed:
       if self.frame - self.cancel_burst_start >= CarControllerParams.CANCEL_RETRY_FRAMES:
         self.cancel_burst_start = self.frame
       if self.frame - self.cancel_burst_start < CarControllerParams.CANCEL_BURST_FRAMES:
