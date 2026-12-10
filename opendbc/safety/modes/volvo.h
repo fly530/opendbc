@@ -36,7 +36,11 @@
 #define MSG_BTNS_VOLVO_V60 0x127     // Steering wheel buttons
 #define MSG_SPEED_VOLVO_V60 0x148    // Vehicle speed
 
+// One safety model for both platforms; the param picks C1 (V40), otherwise EUCD (V60)
+#define VOLVO_PARAM_C1 1U
+
 static bool volvo_forward_camera = false;
+static bool volvo_c1 = false;
 
 static void volvo_rx_hook(const CANPacket_t *to_push) {
   int bus = to_push->bus;
@@ -202,10 +206,7 @@ static bool volvo_eucd_fwd_hook(int bus_num, int addr) {
   return block_msg;
 }
 
-static safety_config volvo_c1_init(uint16_t param) {
-  (void)param;
-  volvo_forward_camera = false;
-
+static safety_config volvo_c1_init(void) {
   static const CanMsg VOLVO_C1_TX_MSGS[] = {
     {MSG_FSM0_VOLVO_C1, 0, 8, .check_relay = false},
     {MSG_FSM1_VOLVO_C1, 0, 8, .check_relay = true},
@@ -235,10 +236,7 @@ static safety_config volvo_c1_init(uint16_t param) {
   return BUILD_SAFETY_CFG(volvo_c1_rx_checks, VOLVO_C1_TX_MSGS);
 }
 
-static safety_config volvo_eucd_init(uint16_t param) {
-  (void)param;
-  volvo_forward_camera = false;
-
+static safety_config volvo_eucd_init(void) {
   static const CanMsg VOLVO_EUCD_TX_MSGS[] = {
     {MSG_FSM0_VOLVO_V60, 0, 8, .check_relay = false},
     {MSG_FSM1_VOLVO_V60, 0, 8, .check_relay = false},
@@ -266,16 +264,42 @@ static safety_config volvo_eucd_init(uint16_t param) {
   return BUILD_SAFETY_CFG(volvo_eucd_rx_checks, VOLVO_EUCD_TX_MSGS);
 }
 
-const safety_hooks volvo_c1_hooks = {
-  .init = volvo_c1_init,
-  .rx = volvo_rx_hook,
-  .tx = volvo_c1_tx_hook,
-  .fwd = volvo_c1_fwd_hook,
-};
+static safety_config volvo_init(uint16_t param) {
+  volvo_forward_camera = false;
+  volvo_c1 = GET_FLAG(param, VOLVO_PARAM_C1);
 
-const safety_hooks volvo_eucd_hooks = {
-  .init = volvo_eucd_init,
+  safety_config ret;
+  if (volvo_c1) {
+    ret = volvo_c1_init();
+  } else {
+    ret = volvo_eucd_init();
+  }
+  return ret;
+}
+
+static bool volvo_tx_hook(const CANPacket_t *to_send) {
+  bool tx;
+  if (volvo_c1) {
+    tx = volvo_c1_tx_hook(to_send);
+  } else {
+    tx = volvo_eucd_tx_hook(to_send);
+  }
+  return tx;
+}
+
+static bool volvo_fwd_hook(int bus_num, int addr) {
+  bool block_msg;
+  if (volvo_c1) {
+    block_msg = volvo_c1_fwd_hook(bus_num, addr);
+  } else {
+    block_msg = volvo_eucd_fwd_hook(bus_num, addr);
+  }
+  return block_msg;
+}
+
+const safety_hooks volvo_hooks = {
+  .init = volvo_init,
   .rx = volvo_rx_hook,
-  .tx = volvo_eucd_tx_hook,
-  .fwd = volvo_eucd_fwd_hook,
+  .tx = volvo_tx_hook,
+  .fwd = volvo_fwd_hook,
 };

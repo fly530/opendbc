@@ -2,6 +2,7 @@
 import unittest
 
 from opendbc.car.structs import CarParams
+from opendbc.car.volvo.values import VolvoSafetyFlags
 from opendbc.safety.tests.libsafety import libsafety_py
 import opendbc.safety.tests.common as common
 from opendbc.safety.tests.common import CANPackerSafety
@@ -29,7 +30,7 @@ class TestVolvoC1Safety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
   def setUp(self):
     self.packer = CANPackerSafety("volvo_v40_2017_pt")
     self.safety = libsafety_py.libsafety
-    self.safety.set_safety_hooks(CarParams.SafetyModel.volvoC1, 0)
+    self.safety.set_safety_hooks(CarParams.SafetyModel.volvo, VolvoSafetyFlags.C1)
     self.safety.init_tests()
 
   def _angle_cmd_msg(self, angle: float, enabled: bool):
@@ -141,7 +142,7 @@ class TestVolvoEucdSafety(common.SafetyTest, common.AngleSteeringSafetyTest):
   def setUp(self):
     self.packer = CANPackerSafety("volvo_v60_2015_pt")
     self.safety = libsafety_py.libsafety
-    self.safety.set_safety_hooks(CarParams.SafetyModel.volvoEucd, 0)
+    self.safety.set_safety_hooks(CarParams.SafetyModel.volvo, 0)
     self.safety.init_tests()
 
   def _angle_cmd_msg(self, angle: float, enabled: bool):

@@ -1,8 +1,13 @@
 from dataclasses import dataclass, field
+from enum import IntFlag
 
 from opendbc.car import Bus, CarSpecs, DbcDict, PlatformConfig, Platforms
 from opendbc.car.lateral import AngleSteeringLimits
 from opendbc.car.docs_definitions import CarDocs, CarHarness, CarParts, SupportType
+
+
+class VolvoSafetyFlags(IntFlag):
+  C1 = 1  # VOLVO_PARAM_C1 in opendbc/safety/modes/volvo.h; without it safety runs the EUCD platform
 
 
 class CarControllerParams:

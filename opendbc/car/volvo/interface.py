@@ -4,6 +4,7 @@ from opendbc.car.interfaces import CarInterfaceBase
 from opendbc.car.volvo.carcontroller import CarController
 from opendbc.car.volvo.carstate import CarState
 from opendbc.car.volvo.radar_interface import RadarInterface
+from opendbc.car.volvo.values import VolvoSafetyFlags
 
 
 class CarInterface(CarInterfaceBase):
@@ -14,7 +15,7 @@ class CarInterface(CarInterfaceBase):
   @staticmethod
   def _get_params(ret: structs.CarParams, candidate, fingerprint, car_fw, alpha_long, is_release, docs) -> structs.CarParams:
     ret.brand = "volvo"
-    ret.safetyConfigs = [get_safety_config(structs.CarParams.SafetyModel.volvoC1)]
+    ret.safetyConfigs = [get_safety_config(structs.CarParams.SafetyModel.volvo, VolvoSafetyFlags.C1.value)]
 
     ret.steerControlType = structs.CarParams.SteerControlType.angle
     ret.steerActuatorDelay = 0.24  # from the legacy port

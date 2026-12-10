@@ -7,7 +7,7 @@ from opendbc.car.can_definitions import CanData
 from opendbc.car.car_helpers import interfaces
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.volvo import carstate as CarState
-from opendbc.car.volvo.values import CAR, DBC, CarControllerParams
+from opendbc.car.volvo.values import CAR, DBC, CarControllerParams, VolvoSafetyFlags
 from opendbc.car.volvo.volvocan import fsm1_checksum
 
 SendButtonState = structs.IntelligentCruiseButtonManagement.SendButtonState
@@ -32,7 +32,7 @@ class TestVolvoCarController(unittest.TestCase):
     self.CI = CarInterface(CP, CP_SP)
 
     self.safety = libsafety_py.libsafety
-    self.assertEqual(self.safety.set_safety_hooks(structs.CarParams.SafetyModel.volvoC1, 0), 0)
+    self.assertEqual(self.safety.set_safety_hooks(structs.CarParams.SafetyModel.volvo, VolvoSafetyFlags.C1), 0)
     self.safety.init_tests()
 
   def _step(self, frame, speed, angle, lat_active, target, cancel=False, set_speed_kph=0., icbm=None, brake=False):
