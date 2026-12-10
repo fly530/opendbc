@@ -307,5 +307,34 @@ class TestVolvoCarState(unittest.TestCase):
     self.assertFalse(step(15, 80))
 
 
+class TestVolvoRadar(unittest.TestCase):
+  def test_tracks(self):
+    from opendbc.car.volvo.radar_interface import RADAR_MSG_COUNT, RADAR_START_ADDR
+    CarInterface = interfaces[CAR.VOLVO_V40]
+    CP = CarInterface.get_non_essential_params(CAR.VOLVO_V40)
+    CP_SP = CarInterface.get_non_essential_params_sp(CP, CAR.VOLVO_V40)
+    self.assertFalse(CP.radarUnavailable)
+    RI = CarInterface.RadarInterface(CP, CP_SP)
+    packer = CANPacker('ESR')
+    tracks = {
+      1: {"CAN_TX_TRACK_STATUS": 3, "CAN_TX_TRACK_RANGE": 30., "CAN_TX_TRACK_ANGLE": 2., "CAN_TX_TRACK_RANGE_RATE": -1.5},
+      2: {"CAN_TX_TRACK_STATUS": 3, "CAN_TX_TRACK_RANGE": 60., "CAN_TX_TRACK_BRIDGE_OBJECT": 1},  # overhead bridge
+      3: {"CAN_TX_TRACK_STATUS": 6, "CAN_TX_TRACK_RANGE": 40.},                                 # invalid coasted
+    }
+    rd = None
+    for sweep in range(3):
+      msgs = [packer.make_can_msg(f"Target{i + 1}", 1, tracks.get(i + 1, {})) for i in range(RADAR_MSG_COUNT)]
+      out = RI.update([(int((sweep + 1) * 0.05 * 1e9), [CanData(a, d, b) for a, d, b in msgs])])
+      rd = out if out is not None else rd
+    self.assertIsNotNone(rd)
+    self.assertFalse(rd.errors.canError)
+    self.assertEqual(len(rd.points), 1)
+    pt = rd.points[0]
+    self.assertAlmostEqual(pt.dRel, 30. * math.cos(math.radians(2.)), places=1)
+    self.assertGreater(pt.yRel, 0.)  # positive angle is to the left on the V40
+    self.assertAlmostEqual(pt.vRel, -1.5, places=2)
+    self.assertEqual(RADAR_START_ADDR + RADAR_MSG_COUNT - 1, 0x53F)
+
+
 if __name__ == "__main__":
   unittest.main()

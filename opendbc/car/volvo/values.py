@@ -56,7 +56,8 @@ class VolvoCarSpecs(CarSpecs):
 
 @dataclass
 class VolvoPlatformConfig(PlatformConfig):
-  dbc_dict: DbcDict = field(default_factory=lambda: {Bus.pt: 'volvo_v40_2017_pt'})
+  # Bus.radar: Delphi ESR 2.5 front radar on bus 1
+  dbc_dict: DbcDict = field(default_factory=lambda: {Bus.pt: 'volvo_v40_2017_pt', Bus.radar: 'ESR'})
 
 
 class CAR(Platforms):

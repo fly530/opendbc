@@ -3,11 +3,13 @@ from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.interfaces import CarInterfaceBase
 from opendbc.car.volvo.carcontroller import CarController
 from opendbc.car.volvo.carstate import CarState
+from opendbc.car.volvo.radar_interface import RadarInterface
 
 
 class CarInterface(CarInterfaceBase):
   CarState = CarState
   CarController = CarController
+  RadarInterface = RadarInterface
 
   @staticmethod
   def _get_params(ret: structs.CarParams, candidate, fingerprint, car_fw, alpha_long, is_release, docs) -> structs.CarParams:
@@ -19,7 +21,8 @@ class CarInterface(CarInterfaceBase):
     ret.steerLimitTimer = 1.0
     ret.minSteerSpeed = 1. * CV.KPH_TO_MS
 
-    ret.radarUnavailable = True
+    # Delphi ESR on bus 1, read for lead tracks; the stock ACC still does the longitudinal control
+    ret.radarUnavailable = False
     ret.pcmCruise = True
     ret.autoResumeSng = False
 
