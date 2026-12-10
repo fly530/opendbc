@@ -296,14 +296,19 @@ class TestVolvoCarState(unittest.TestCase):
     CI = CarInterface(CP, CarInterface.get_non_essential_params_sp(CP, CAR.VOLVO_V40))
     frame = 0
 
-    def step(lka_active, torque):
+    CI.CS.steer_req_angle = 0.
+
+    def step(lka_active, torque, angle=10.):
       nonlocal frame
-      msg = packer.make_can_msg("PSCM1", 0, {"LKAActive": lka_active, "LKATorque": torque})
+      msg = packer.make_can_msg("PSCM1", 0, {"LKAActive": lka_active, "LKATorque": torque, "SteeringAngleServo": angle})
       frame += 1
       return CI.update([(int(frame * DT_CTRL * 1e9), [CanData(*msg)])])[0].steerFaultTemporary
 
     faults = [step(15, 0) for _ in range(5)] + [step(15, 80)]  # brief zeros while steering are normal
     self.assertFalse(any(faults))
+    faults = [step(15, 0, angle=1.) for _ in range(200)]  # wheel on the request: the EPS rests, not a dropout
+    self.assertFalse(any(faults))
+    step(15, 80)
     faults = [step(15, 0) for _ in range(100)]
     self.assertFalse(any(faults[:CarState.EPS_DROPOUT_FRAMES]))
     self.assertTrue(all(faults[CarState.EPS_DROPOUT_FRAMES + 1:]))
