@@ -88,7 +88,11 @@ class TestVolvoC1Safety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
         self.safety.set_controls_allowed(controls_allowed)
         self._rx(self._pcm_status_msg(controls_allowed))
         self.assertFalse(self._tx(self._button_msg(**{btn: 1})), btn)
-    self.assertFalse(self._tx(self._button_msg(byte6=0x10)))  # washer and the rest of byte 6
+    # the upper bits of byte 6 are state the CEM sends (bit 7, the washer), copied into our frames
+    for byte6 in (0x10, 0x08, 0x1f):
+      self.assertTrue(self._tx(self._button_msg(byte6=byte6)), byte6)
+      self.assertTrue(self._tx(self._button_msg(byte6=byte6, ACCStopBtn=1)), byte6)
+      self.assertFalse(self._tx(self._button_msg(byte6=byte6, TimeGapIncreaseBtn=1)), byte6)
 
   def test_cancel_button_always_allowed(self):
     for controls_allowed in (False, True):
@@ -109,6 +113,9 @@ class TestVolvoC1Safety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
     self.assertFalse(self._tx(self._button_msg(ACCSetBtn=1, ACCMinusBtn=1)))
     self.assertFalse(self._tx(self._button_msg(ACCSetBtn=1, ACCStopBtn=1)))
     self.assertFalse(self._tx(self._button_msg(ACCMinusBtn=1, TimeGapIncreaseBtn=1)))
+    self.assertTrue(self._tx(self._button_msg(ACCSetBtn=1, byte6=0x10)))
+    self.assertTrue(self._tx(self._button_msg(ACCMinusBtn=1, byte6=0x10)))
+    self.assertFalse(self._tx(self._button_msg(ACCSetBtn=1, B7b6=1)))
 
   def test_tx_hook_on_wrong_safety_mode(self):
     self.skipTest("Volvo shares several diagnostic and status CAN IDs with other safety modes")

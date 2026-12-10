@@ -36,10 +36,14 @@ def create_pscm_to_camera(packer, pscm1: dict):
   return packer.make_can_msg("PSCM1", 2, values)
 
 
+# The buttons in CCButtons. The other bits carry state (byte 6 bit 7, the washer, ...) and are copied as the CEM sends them.
+BUTTON_SIGNALS = ("ACCOnOffBtn", "ACCSetBtn", "ACCStopBtn", "ACCResumeBtn", "ACCMinusBtn", "TimeGapIncreaseBtn", "TimeGapDecreaseBtn")
+
+
 def create_button(packer, cc_buttons: dict, button: str):
-  # Copy the stock frame (bytes 0-5) and press one button. Safety allows ACCStopBtn, and ACCSetBtn (+) or
-  # ACCMinusBtn (-) only while the stock ACC is engaged.
-  values = {s: cc_buttons[s] for s in ("byte0", "byte1", "byte2", "byte3", "byte4", "byte5")}
+  # Copy the stock frame and press one button. Safety allows ACCStopBtn, and ACCSetBtn (+) or ACCMinusBtn (-)
+  # only while the stock ACC is engaged. Keeping the state bits makes ours match the CEM's frames.
+  values = {s: v for s, v in cc_buttons.items() if s not in BUTTON_SIGNALS}
   values[button] = 1
   return packer.make_can_msg("CCButtons", 0, values)
 

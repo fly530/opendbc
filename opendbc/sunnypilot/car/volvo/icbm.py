@@ -7,7 +7,8 @@ under the target, - while the set speed is above it. The set speed then rests on
 above the target instead of hunting around it.
 
 Our CCButtons frames share their ID with the CEM's, which keeps sending the real (released) buttons, so
-a press is a short burst like a real one, then a pause until the ACC has applied it. The next press is
+a press is a short burst like a real one, then a pause until the ACC has applied it. With one frame of
+ours per CEM frame the ACC took about 1 press in 10 on the road, so each frame goes out several times. The next press is
 decided from the set speed the car reports, which also corrects a burst the ACC counted twice.
 """
 from opendbc.car import DT_CTRL, structs
@@ -21,6 +22,7 @@ SendButtonState = structs.IntelligentCruiseButtonManagement.SendButtonState
 SET_SPEED_STEP = 5      # km/h
 PRESS_TIME = 0.15       # s, a real press lasts 0.1 - 0.2 s
 SETTLE_TIME = 0.35      # s after a press before the next; the set speed changed within 0.2 s on the road
+COPIES = 3              # frames per 10 ms while pressing, against the CEM's one released frame
 
 
 def next_step_up(set_speed: int) -> int:
@@ -60,6 +62,6 @@ class IntelligentCruiseButtonManagementInterface(IntelligentCruiseButtonManageme
 
     if self.press_frames_left > 0:
       self.press_frames_left -= 1
-      can_sends.append(volvocan.create_button(packer, CS.cc_buttons, self.press_button))
+      can_sends.extend([volvocan.create_button(packer, CS.cc_buttons, self.press_button)] * COPIES)
 
     return can_sends

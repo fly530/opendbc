@@ -41,7 +41,7 @@ class TestVolvoCarController(unittest.TestCase):
       self.packer.make_can_msg("VehicleSpeed0", 0, {"VehicleSpeed": speed * CV.MS_TO_KPH}),
       self.packer.make_can_msg("PSCM1", 0, {"SteeringAngleServo": angle, "LKAActive": 0xD}),
       self.packer.make_can_msg("PedalandBrake", 0, {}),
-      self.packer.make_can_msg("CCButtons", 0, {"byte0": 248, "byte1": 161, "byte2": 192, "byte3": 103}),
+      self.packer.make_can_msg("CCButtons", 0, {"byte0": 248, "byte1": 161, "byte2": 192, "byte3": 103, "byte6": 0x10}),
       self.packer.make_can_msg("FSM0", 2, {"ACCStatusOnOff": 1, "ACCStatusActive": 1}),
       self.packer.make_can_msg("ACC", 0, {"SpeedTargetACC": set_speed_kph}),
     ]
@@ -159,15 +159,16 @@ class TestVolvoCarController(unittest.TestCase):
       self.assertEqual(choose_button(send, set_speed, target), expected, (send, set_speed, target))
 
   def test_icbm_presses(self):
-    # +/- go out as short bursts (shared ID with the CEM) with a pause for the ACC to apply each press,
-    # only one button, accepted by safety, and never while a cancel is requested
+    # +/- go out as short bursts (shared ID with the CEM), several copies per frame, with a pause for the
+    # ACC to apply each press, only one button with the CEM's state bits, accepted by safety, and never
+    # while a cancel is requested
     from opendbc.sunnypilot.car.volvo import icbm
     self._setup()
     self.CI.CC.CP_SP.pcmCruiseSpeed = False
     press = round(icbm.PRESS_TIME / DT_CTRL)
     period = round((icbm.PRESS_TIME + icbm.SETTLE_TIME) / DT_CTRL)
-    for send, target, set_speed, byte6, byte7 in ((SendButtonState.decrease, 60, 91., 0x01, 0x00),
-                                                  (SendButtonState.increase, 100, 81.5, 0x00, 0x80)):
+    for send, target, set_speed, byte6, byte7 in ((SendButtonState.decrease, 60, 91., 0x81, 0x00),
+                                                  (SendButtonState.increase, 100, 81.5, 0x80, 0x80)):
       self.CI.CC.next_press_frame = 0
       sent = []
       for frame in range(1, 300):
@@ -180,7 +181,8 @@ class TestVolvoCarController(unittest.TestCase):
       # starts as soon as the stock CCButtons and the set speed are known (second frame of the first run)
       start = sent[0]
       self.assertLessEqual(start, 2)
-      self.assertEqual(sent, [f for f in range(start, 300) if (f - start) % period < press], send)
+      expected = [f for f in range(start, 300) if (f - start) % period < press]
+      self.assertEqual(sent, [f for f in expected for _ in range(icbm.COPIES)], send)
 
     # set speed already at the target step, or a cancel requested: nothing
     for kwargs in ({"set_speed_kph": 81.5, "icbm": (SendButtonState.increase, 83)},
@@ -191,9 +193,11 @@ class TestVolvoCarController(unittest.TestCase):
         self.assertFalse(any(addr == 0x10 and dat[7] != 0x10 for addr, dat, bus in sends), kwargs)
 
   def test_cluster_set_speed(self):
-    # SpeedTargetACC reads about 1 km/h above the set speed on the cluster
+    # SpeedTargetACC reads 1 - 2 km/h above the set speed on the cluster, as seen on the road
     self._setup()
-    for frame, (can_kph, cluster_kph) in enumerate(((81.5, 80), (86., 85), (96., 95), (106., 105), (107., 106), (0., 0))):
+    cases = ((47., 45), (52., 50), (56.5, 55), (61.5, 60), (66.5, 65), (71.5, 70), (76.5, 75), (81.5, 80),
+             (86., 85), (96., 95), (106., 105), (62.5, 61), (0., 0))
+    for frame, (can_kph, cluster_kph) in enumerate(cases):
       for f in (2 * frame + 1, 2 * frame + 2):  # a new value is decoded on the next frame
         self._step(f, 25., 0., False, 0., set_speed_kph=can_kph)
       cs = self.CI.CS.out
