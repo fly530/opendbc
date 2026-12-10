@@ -24,6 +24,15 @@ class CarControllerParams:
   # FSM1.TrqLim (physical value); FSM direction hint used by the stock camera
   TRQ_LIM_MAX = 127
 
+  # Below this speed, steering pauses while the wheel or the request is past PAUSE_ANGLE (U-turns, parking lots, tight
+  # corners): there the driver steers and the request swung by hundreds of deg/s, fighting the driver. It resumes
+  # once both have stayed under RESUME_ANGLE for RESUME_TIME (the wheel passes through center between turns), or
+  # the car is faster.
+  LOW_SPEED_PAUSE_SPEED = 20. / 3.6  # m/s
+  LOW_SPEED_PAUSE_ANGLE = 90.  # deg
+  LOW_SPEED_RESUME_ANGLE = 60.  # deg
+  LOW_SPEED_RESUME_TIME = 1.  # s
+
   # ACC cancel (CCButtons.ACCStopBtn) at 100Hz: 0.5s bursts, retried every 3s while still requested
   CANCEL_BURST_FRAMES = 50
   CANCEL_RETRY_FRAMES = 300

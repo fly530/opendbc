@@ -1,5 +1,5 @@
 from opendbc.can import CANPacker
-from opendbc.car import Bus
+from opendbc.car import DT_CTRL, Bus
 from opendbc.car.lateral import apply_std_steer_angle_limits
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.volvo import volvocan
@@ -14,22 +14,43 @@ class CarController(CarControllerBase, IntelligentCruiseButtonManagementInterfac
     self.packer = CANPacker(dbc_names[Bus.pt])
     self.apply_angle_last = 0.
     self.cancel_burst_start = -CarControllerParams.CANCEL_RETRY_FRAMES
+    self.low_speed_pause = False
+    self.low_speed_resume_frames = 0
+
+  def update_low_speed_pause(self, CS, target_angle: float) -> bool:
+    P = CarControllerParams
+    angle = max(abs(CS.out.steeringAngleDeg), abs(target_angle))
+    if CS.out.vEgoRaw >= P.LOW_SPEED_PAUSE_SPEED:
+      self.low_speed_pause = False
+    elif angle > P.LOW_SPEED_PAUSE_ANGLE:
+      self.low_speed_pause = True
+      self.low_speed_resume_frames = 0
+    elif self.low_speed_pause and angle < P.LOW_SPEED_RESUME_ANGLE:
+      # called once per FSM1 frame
+      self.low_speed_resume_frames += 1
+      if self.low_speed_resume_frames * P.STEER_STEP * DT_CTRL >= P.LOW_SPEED_RESUME_TIME:
+        self.low_speed_pause = False
+    else:
+      self.low_speed_resume_frames = 0
+    return self.low_speed_pause
 
   def update(self, CC, CC_SP, CS, now_nanos):
     actuators = CC.actuators
     can_sends = []
 
     if self.frame % CarControllerParams.STEER_STEP == 0:
+      lat_active = CC.latActive and not self.update_low_speed_pause(CS, actuators.steeringAngleDeg)
+
       # Rate limits are per 50Hz FSM1 frame, matching safety. When inactive this returns the
       # measured angle (clipped to +-359.9), which safety requires while LKASteerDirection is 0.
       self.apply_angle_last = apply_std_steer_angle_limits(actuators.steeringAngleDeg, self.apply_angle_last, CS.out.vEgoRaw,
-                                                           CS.out.steeringAngleDeg, CC.latActive, CarControllerParams.ANGLE_LIMITS)
+                                                           CS.out.steeringAngleDeg, lat_active, CarControllerParams.ANGLE_LIMITS)
 
       # TrqLim tells the EPS which way to push, as the stock camera does
       trq_lim = CarControllerParams.TRQ_LIM_MAX if self.apply_angle_last > CS.out.steeringAngleDeg else -CarControllerParams.TRQ_LIM_MAX
-      can_sends.append(volvocan.create_steering_control(self.packer, self.apply_angle_last, trq_lim, CC.latActive))
+      can_sends.append(volvocan.create_steering_control(self.packer, self.apply_angle_last, trq_lim, lat_active))
       CS.steer_req_angle = self.apply_angle_last
-      CS.steer_req_active = CC.latActive
+      CS.steer_req_active = lat_active
 
       # Must be sent continuously: panda never forwards the real PSCM1 to the camera
       if CS.pscm1_valid:

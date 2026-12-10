@@ -68,10 +68,33 @@ class TestVolvoCarController(unittest.TestCase):
         self._setup()
         for frame in range(600):
           angle = 30. * math.sin(frame / 80.)
-          target = 200. if (frame // 50) % 2 else -200.
+          # below the low speed pause speed, stay under the pause angle so steering stays active
+          big = 200. if speed >= CarControllerParams.LOW_SPEED_PAUSE_SPEED else 85.
+          target = big if (frame // 50) % 2 else -big
           for addr, dat, bus in self._step(frame, speed, angle, True, target):
             self.assertTrue(self.safety.safety_tx_hook(libsafety_py.make_CANPacket(addr, bus, dat)),
                             f"blocked {hex(addr)} bus {bus} at frame {frame}")
+
+  def test_low_speed_pause(self):
+    # Slow and past the pause angle (wheel or request): steering pauses, with hysteresis
+    def steering(frames, speed, angle, target):
+      fsm1 = [dat for frame in frames for addr, dat, bus in self._step(frame, speed, angle, True, target) if addr == 0xd0]
+      return (fsm1[-1][7] & 0x03) != 0, fsm1[-1]
+
+    self._setup()
+    P = CarControllerParams
+    slow = P.LOW_SPEED_PAUSE_SPEED - 0.5
+    self.assertTrue(steering(range(10), slow, 50., 50.)[0])
+    self.assertFalse(steering(range(10, 20), slow, 100., 50.)[0])     # driver turned the wheel far
+    self.assertFalse(steering(range(20, 30), slow, 70., 70.)[0])      # between the two angles: still paused
+    resume = round(P.LOW_SPEED_RESUME_TIME / DT_CTRL)
+    self.assertFalse(steering(range(30, 30 + resume - 4), slow, 50., 50.)[0])  # under the resume angle, not long enough
+    self.assertTrue(steering(range(30 + resume - 4, 40 + resume), slow, 50., 50.)[0])
+    self.assertFalse(steering(range(40 + resume, 50 + resume), slow, 0., -120.)[0])  # request far: paused
+    active, dat = steering(range(50 + resume, 60 + resume), slow, 0., -120.)
+    self.assertEqual(((dat[4] & 0x3f) << 8 | dat[5]) - 8192, 0)       # paused request follows the wheel
+    self.assertTrue(steering(range(60 + resume, 70 + resume), P.LOW_SPEED_PAUSE_SPEED + 0.5, 100., 100.)[0])  # faster: steers
+    self.assertFalse(self.CI.CS.out.steeringPressed)
 
   def test_inactive_beyond_signal_range(self):
     # stock steering angle reaches about +-480 deg, FSM1 can only carry +-360
