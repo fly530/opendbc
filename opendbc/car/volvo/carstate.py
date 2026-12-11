@@ -35,8 +35,10 @@ BUTTONS = {
 EPS_LKA_ACTIVE = 15
 # After a long driver override the EPS can silently stop applying torque: LKAActive stays at 15 but
 # LKATorque reads exactly 0 until the request is dropped and re-armed. While steering, exact zeros
-# last at most 3 PSCM1 frames (60 ms) on the road; the dropouts seen lasted 15+ s. 0.5 s at 100 Hz.
-EPS_DROPOUT_FRAMES = 50
+# last at most 3 PSCM1 frames (60 ms) on the road; the dropouts seen lasted 15+ s. 0.5 s of PSCM1 (50 Hz),
+# counted per received frame: counted per carState update (100 Hz) it was 0.25 s and fired in parking lots
+# (route19 591 - 655 s, 3 - 14 km/h, five short faults).
+EPS_DROPOUT_FRAMES = 25
 # Only frames where the EPS should be pushing count: with the wheel within ~1 deg of the request the EPS
 # often outputs exactly 0 for 0.5 s on its own (route18: 33 km/h, 0.6 - 1.4 deg off), which raised a false
 # "take control" alert. The real dropouts were 13 - 17 deg off on average.
@@ -97,13 +99,14 @@ class CarState(CarStateBase):
 
     # Report a dropout as a temporary fault: controlsd stops lateral, the EPS returns to idle and
     # the fault clears, so the request is re-armed. The driver gets a "take control" alert.
-    eps_lka_active = cp.vl["PSCM1"]["LKAActive"] == EPS_LKA_ACTIVE
-    if eps_lka_active and ret.steeringTorqueEps == 0:
-      # near the request, zero torque is not a dropout yet: hold the count without adding to it
-      if abs(ret.steeringAngleDeg - self.steer_req_angle) > EPS_DROPOUT_MIN_ERROR_DEG:
-        self.eps_zero_torque_frames += 1
-    else:
-      self.eps_zero_torque_frames = 0
+    pscm1 = cp.vl_all["PSCM1"]
+    for lka_active, torque, angle in zip(pscm1["LKAActive"], pscm1["LKATorque"], pscm1["SteeringAngleServo"], strict=True):
+      if lka_active == EPS_LKA_ACTIVE and torque == 0:
+        # near the request, zero torque is not a dropout yet: hold the count without adding to it
+        if abs(angle - self.steer_req_angle) > EPS_DROPOUT_MIN_ERROR_DEG:
+          self.eps_zero_torque_frames += 1
+      else:
+        self.eps_zero_torque_frames = 0
     ret.steerFaultTemporary = self.eps_zero_torque_frames > EPS_DROPOUT_FRAMES
 
     # Gear

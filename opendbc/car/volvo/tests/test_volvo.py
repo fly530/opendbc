@@ -309,6 +309,13 @@ class TestVolvoCarState(unittest.TestCase):
     faults = [step(15, 0, angle=1.) for _ in range(200)]  # wheel on the request: the EPS rests, not a dropout
     self.assertFalse(any(faults))
     step(15, 80)
+    faults = [step(15, 0) for _ in range(CarState.EPS_DROPOUT_FRAMES)]
+    # PSCM1 is 50 Hz and carState 100 Hz: updates without a new PSCM1 frame don't count
+    for _ in range(50):
+      frame += 1
+      faults.append(CI.update([(int(frame * DT_CTRL * 1e9), [])])[0].steerFaultTemporary)
+    self.assertFalse(any(faults))
+    step(15, 80)
     faults = [step(15, 0) for _ in range(100)]
     self.assertFalse(any(faults[:CarState.EPS_DROPOUT_FRAMES]))
     self.assertTrue(all(faults[CarState.EPS_DROPOUT_FRAMES + 1:]))
