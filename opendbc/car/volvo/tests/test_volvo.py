@@ -351,7 +351,7 @@ class TestVolvoRadar(unittest.TestCase):
     self.assertEqual(len(rd.points), 1)
     pt = rd.points[0]
     self.assertAlmostEqual(pt.dRel, 30. * math.cos(math.radians(2.)), places=1)
-    self.assertGreater(pt.yRel, 0.)  # positive angle is to the left on the V40
+    self.assertLess(pt.yRel, 0.)  # positive angle is to the right on the V40; yRel is left-positive
     self.assertAlmostEqual(pt.vRel, -1.5, places=2)
     self.assertEqual(RADAR_START_ADDR + RADAR_MSG_COUNT - 1, 0x53F)
 

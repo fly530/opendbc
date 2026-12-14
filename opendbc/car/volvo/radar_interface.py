@@ -71,11 +71,13 @@ class RadarInterface(RadarInterfaceBase):
           self.pts[addr].trackId = self.track_id
           self.track_id += 1
 
-        # On the V40, a positive CAN_TX_TRACK_ANGLE is to the left, as is yRel: no sign flip.
+        # On the V40, a positive CAN_TX_TRACK_ANGLE is to the RIGHT while yRel is left-positive: flip it.
+        # Oncoming traffic on the left (Taiwan drives on the right) had yRel < 0 in 98% of samples before
+        # the flip (routes 19 - 22, 2026-12).
         # Checked against the vision lead on route15: same side in 146 of 151 off-center samples.
         azimuth = math.radians(msg['CAN_TX_TRACK_ANGLE'])
         self.pts[addr].dRel = math.cos(azimuth) * msg['CAN_TX_TRACK_RANGE']
-        self.pts[addr].yRel = math.sin(azimuth) * msg['CAN_TX_TRACK_RANGE']
+        self.pts[addr].yRel = -math.sin(azimuth) * msg['CAN_TX_TRACK_RANGE']
         self.pts[addr].vRel = msg['CAN_TX_TRACK_RANGE_RATE']
         self.pts[addr].aRel = float('nan')
         self.pts[addr].yvRel = float('nan')
