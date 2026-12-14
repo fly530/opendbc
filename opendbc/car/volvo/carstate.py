@@ -35,10 +35,10 @@ BUTTONS = {
 EPS_LKA_ACTIVE = 15
 # After a long driver override the EPS can silently stop applying torque: LKAActive stays at 15 but
 # LKATorque reads exactly 0 until the request is dropped and re-armed. While steering, exact zeros
-# last at most 3 PSCM1 frames (60 ms) on the road; the dropouts seen lasted 15+ s. 0.5 s of PSCM1 (50 Hz),
-# counted per received frame: counted per carState update (100 Hz) it was 0.25 s and fired in parking lots
-# (route19 591 - 655 s, 3 - 14 km/h, five short faults).
-EPS_DROPOUT_FRAMES = 25
+# last at most 3 PSCM1 frames (60 ms) on the road; the dropouts seen lasted 15+ s. PSCM1 is 50 Hz, counted per
+# received frame. 25 frames (0.5 s) raised false faults at parking speeds on every drive (routes 19 - 22: 25 faults
+# at 2 - 31 km/h); 50 frames (1 s) gives none there and still catches route4's two real dropouts.
+EPS_DROPOUT_FRAMES = 50
 # Only frames where the EPS should be pushing count: with the wheel within ~1 deg of the request the EPS
 # often outputs exactly 0 for 0.5 s on its own (route18: 33 km/h, 0.6 - 1.4 deg off), which raised a false
 # "take control" alert. The real dropouts were 13 - 17 deg off on average.
