@@ -193,7 +193,7 @@ class TestVolvoCarController(unittest.TestCase):
     self._setup()
     self.CI.CC.CP_SP.pcmCruiseSpeed = False
     press = round(icbm.PRESS_TIME / DT_CTRL)
-    period = round((icbm.PRESS_TIME + icbm.SETTLE_TIME) / DT_CTRL)
+    period = round(max(icbm.PRESS_TIME + icbm.SETTLE_TIME, icbm.MIN_PRESS_INTERVAL) / DT_CTRL)
     for send, target, set_speed, byte6, byte7 in ((SendButtonState.decrease, 60, 91., 0x81, 0x00),
                                                   (SendButtonState.increase, 100, 81.5, 0x80, 0x80)):
       self.CI.CC.next_press_frame = 0

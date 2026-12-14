@@ -8,7 +8,8 @@ above the target instead of hunting around it.
 
 Our CCButtons frames share their ID with the CEM's, which keeps sending the real (released) buttons, so
 a press is a short burst like a real one, then a pause until the ACC has applied it. With one frame of
-ours per CEM frame the ACC took about 1 press in 10 on the road, so each frame goes out several times. The next press is
+ours per CEM frame the ACC took about 1 press in 10 on the road, so each frame goes out several times. Presses are at least
+MIN_PRESS_INTERVAL apart. The next press is
 decided from the set speed the car reports, which also corrects a burst the ACC counted twice.
 """
 from opendbc.car import DT_CTRL, structs
@@ -23,6 +24,12 @@ SET_SPEED_STEP = 5      # km/h
 PRESS_TIME = 0.15       # s, a real press lasts 0.1 - 0.2 s
 SETTLE_TIME = 0.35      # s after a press before the next; the set speed changed within 0.2 s on the road
 COPIES = 3              # frames per 10 ms while pressing, against the CEM's one released frame
+# At most one press per this time. Every press is 45 frames on a bus where the CEM sends the same ID, and
+# about 1 press in 5 collided with it (CAN error frames; route25 2026-12-12: 13 of 64 presses). The panda's
+# transmit error counter drops back to 0 within about 0.6 s, but presses less than a second apart piled up
+# until CAN0 went bus-off for the rest of the drive (route25 669 s). Fewer copies would collide less, but
+# the ACC then took only 1 press in 10.
+MIN_PRESS_INTERVAL = 2.0  # s
 
 
 def next_step_up(set_speed: int) -> int:
@@ -58,7 +65,7 @@ class IntelligentCruiseButtonManagementInterface(IntelligentCruiseButtonManageme
       self.press_button = choose_button(self.ICBM.sendButton, set_speed, round(self.ICBM.vTarget))
       if self.press_button is not None:
         self.press_frames_left = round(PRESS_TIME / DT_CTRL)
-        self.next_press_frame = frame + round((PRESS_TIME + SETTLE_TIME) / DT_CTRL)
+        self.next_press_frame = frame + round(max(PRESS_TIME + SETTLE_TIME, MIN_PRESS_INTERVAL) / DT_CTRL)
 
     if self.press_frames_left > 0:
       self.press_frames_left -= 1
