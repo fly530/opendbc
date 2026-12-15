@@ -316,7 +316,7 @@ class TestVolvoCarState(unittest.TestCase):
       faults.append(CI.update([(int(frame * DT_CTRL * 1e9), [])])[0].steerFaultTemporary)
     self.assertFalse(any(faults))
     step(15, 80)
-    faults = [step(15, 0) for _ in range(100)]
+    faults = [step(15, 0) for _ in range(CarState.EPS_DROPOUT_FRAMES + 50)]
     self.assertFalse(any(faults[:CarState.EPS_DROPOUT_FRAMES]))
     self.assertTrue(all(faults[CarState.EPS_DROPOUT_FRAMES + 1:]))
     self.assertFalse(step(13, 0))  # lateral released, EPS idle: fault clears so the request re-arms
